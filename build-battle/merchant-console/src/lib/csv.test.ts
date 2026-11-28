@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest"
 import { Payment } from "@/data/types"
-import { EXPORT_COLUMNS, exportFilename, toCsv } from "./csv"
+import {
+  buildExportHref,
+  DEFAULT_EXPORT_COLUMNS,
+  EXPORT_COLUMNS,
+  exportFilename,
+  parseExportColumns,
+  parseExportScope,
+  toCsv,
+} from "./csv"
 
 /**
  * The export is the file ops hands to a merchant, so a broken cell is a
@@ -37,7 +45,9 @@ describe("toCsv", () => {
 
   it("quotes cells containing a comma, so amounts do not split", () => {
     const large = { ...payment, amount: 123456789 }
-    expect(toCsv([large], ["amount"])).toBe(['amount', '"$1,234,567.89"'].join("\n"))
+    expect(toCsv([large], ["amount"])).toBe(
+      ["amount", '"$1,234,567.89"'].join("\n"),
+    )
   })
 
   it("doubles embedded quotes rather than dropping them", () => {
@@ -49,7 +59,10 @@ describe("toCsv", () => {
 
   it("keeps a newline inside a description in one quoted cell", () => {
     const multiline = { ...payment, description: "Order 1180\nsecond line" }
-    const body = toCsv([multiline], ["description"]).split("\n").slice(1).join("\n")
+    const body = toCsv([multiline], ["description"])
+      .split("\n")
+      .slice(1)
+      .join("\n")
     expect(body).toBe('"Order 1180\nsecond line"')
   })
 
@@ -78,8 +91,125 @@ describe("toCsv", () => {
 
 describe("exportFilename", () => {
   it("stamps the UTC date, so two exports on the same day collide by design", () => {
-    expect(exportFilename(new Date("2026-03-14T23:00:00.000Z"))).toBe(
-      "payments-2026-03-14.csv",
+    const date = new Date("2026-03-14T23:00:00.000Z")
+    expect(exportFilename({ scope: "filtered", status: "all", date })).toBe(
+      "payments-filtered-2026-03-14.csv",
     )
+  })
+})
+
+describe("parseExportColumns (NWP-101)", () => {
+  it("keeps a subset of columns in the order requested", () => {
+    const parsed = parseExportColumns("amount,id,status")
+    expect(parsed).toEqual({ ok: true, value: ["amount", "id", "status"] })
+    if (!parsed.ok) throw new Error(parsed.message)
+    expect(toCsv([payment], parsed.value)).toBe(
+      ["amount,id,status", "$250.00,pay_0001,captured"].join("\n"),
+    )
+  })
+
+  it("trims names and drops duplicates", () => {
+    expect(parseExportColumns(" id , amount,id ")).toEqual({
+      ok: true,
+      value: ["id", "amount"],
+    })
+  })
+
+  it("leaves the card last four out by default", () => {
+    expect(DEFAULT_EXPORT_COLUMNS).not.toContain("last4")
+    expect(DEFAULT_EXPORT_COLUMNS).toHaveLength(EXPORT_COLUMNS.length - 1)
+
+    const parsed = parseExportColumns(null)
+    if (!parsed.ok) throw new Error(parsed.message)
+    expect(parsed.value).toEqual(DEFAULT_EXPORT_COLUMNS)
+
+    const [header, row] = toCsv([payment], parsed.value).split("\n")
+    expect(header.split(",")).not.toContain("last4")
+    expect(row.split(",")).not.toContain("4242")
+    expect(header.split(",")).toContain("card_brand")
+  })
+
+  it("writes the card last four when it is asked for", () => {
+    const parsed = parseExportColumns("id,last4")
+    if (!parsed.ok) throw new Error(parsed.message)
+    expect(toCsv([payment], parsed.value)).toBe(
+      ["id,last4", "pay_0001,4242"].join("\n"),
+    )
+  })
+
+  it("rejects an empty selection rather than producing an empty file", () => {
+    expect(parseExportColumns("")).toMatchObject({ ok: false })
+    expect(parseExportColumns(" , ,")).toMatchObject({ ok: false })
+  })
+
+  it("rejects a column outside the allowlist and names it", () => {
+    const parsed = parseExportColumns("id,card_number")
+    expect(parsed.ok).toBe(false)
+    if (parsed.ok) return
+    expect(parsed.message).toContain("card_number")
+  })
+})
+
+describe("parseExportScope (NWP-101)", () => {
+  it("defaults to the current filter and accepts all", () => {
+    expect(parseExportScope(null)).toEqual({ ok: true, value: "filtered" })
+    expect(parseExportScope("all")).toEqual({ ok: true, value: "all" })
+  })
+
+  it("rejects anything else", () => {
+    expect(parseExportScope("everything")).toMatchObject({ ok: false })
+  })
+})
+
+describe("exportFilename with a scope (NWP-101)", () => {
+  const date = new Date("2026-08-13T00:00:00.000Z")
+
+  it("names a status-filtered export after the status", () => {
+    expect(
+      exportFilename({ scope: "filtered", status: "disputed", date }),
+    ).toBe("payments-disputed-2026-08-13.csv")
+  })
+
+  it("names an all-payments export, whatever the filter was", () => {
+    expect(exportFilename({ scope: "all", status: "disputed", date })).toBe(
+      "payments-all-2026-08-13.csv",
+    )
+  })
+
+  it("falls back to 'filtered' when no status is set", () => {
+    expect(exportFilename({ scope: "filtered", status: "all", date })).toBe(
+      "payments-filtered-2026-08-13.csv",
+    )
+  })
+})
+
+describe("buildExportHref (NWP-101)", () => {
+  const query = "status=disputed&search=rush&sort=amount&direction=asc&page=3"
+
+  const paramsOf = (href: string) => {
+    const [path, search] = href.split("?")
+    expect(path).toBe("/api/payments/export")
+    return new URLSearchParams(search)
+  }
+
+  it("carries the current filter and the chosen columns, in order, without page", () => {
+    const params = paramsOf(
+      buildExportHref(query, "filtered", ["amount", "id"]),
+    )
+    expect(params.get("status")).toBe("disputed")
+    expect(params.get("search")).toBe("rush")
+    expect(params.get("scope")).toBe("filtered")
+    expect(params.get("columns")).toBe("amount,id")
+    expect(params.has("page")).toBe(false)
+  })
+
+  it("drops the filters for all payments but keeps the sort", () => {
+    const params = paramsOf(buildExportHref(query, "all", ["id"]))
+    expect(params.has("status")).toBe(false)
+    expect(params.has("search")).toBe(false)
+    expect(params.has("page")).toBe(false)
+    expect(params.get("sort")).toBe("amount")
+    expect(params.get("direction")).toBe("asc")
+    expect(params.get("scope")).toBe("all")
   })
 })

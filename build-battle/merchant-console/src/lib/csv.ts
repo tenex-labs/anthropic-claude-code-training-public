@@ -1,29 +1,16 @@
 import { merchantById } from "@/data/merchants"
 import { Payment } from "@/data/types"
+import { EXPORT_COLUMNS, ExportColumn } from "./export-options"
 import { formatMoney } from "./money"
 
 /**
- * CSV export for the payments table.
- *
- * The column set is fixed. Ops has asked for control over it — that is
- * NWP-101 — but today everyone gets every column, including the card
- * last four, whether or not the file is going to a merchant.
+ * CSV serializer for the payments export. Server-only: it resolves merchant
+ * names from data modules. The export's options (columns, scope, filename,
+ * validation) live in `export-options.ts`, which the browser can import, and
+ * are re-exported here so server callers have one place to look.
  */
 
-export const EXPORT_COLUMNS = [
-  "id",
-  "created_at",
-  "merchant",
-  "description",
-  "status",
-  "method",
-  "card_brand",
-  "last4",
-  "amount",
-  "currency",
-] as const
-
-export type ExportColumn = (typeof EXPORT_COLUMNS)[number]
+export * from "./export-options"
 
 function escapeCell(value: string): string {
   if (/[",\n]/.test(value)) return `"${value.replace(/"/g, '""')}"`
@@ -64,8 +51,4 @@ export function toCsv(
     columns.map((column) => escapeCell(cell(payment, column))).join(","),
   )
   return [header, ...rows].join("\n")
-}
-
-export function exportFilename(date = new Date()): string {
-  return `payments-${date.toISOString().slice(0, 10)}.csv`
 }
