@@ -82,3 +82,25 @@ export interface PaymentFilters {
   sort?: "createdAt" | "amount"
   direction?: "asc" | "desc"
 }
+
+export type CardStatus = "active" | "frozen" | "cancelled"
+export type CardAction = "freeze" | "unfreeze" | "cancel"
+export type CardCategory = "advertising" | "software" | "travel" | "contractors" | "office_supplies"
+
+/** Never holds the full number: last four plus an opaque reference only. */
+export interface Card {
+  id: string
+  merchantId: string
+  nickname: string
+  last4: string
+  numberRef: string
+  /** Integer minor units in `currency`, like `spent`. */
+  spendLimit: number
+  spent: number
+  currency: Currency
+  category: CardCategory
+  status: CardStatus
+  /** UTC ISO 8601, like each event's `at`. */
+  createdAt: string
+  events: { type: "issued" | "frozen" | "unfrozen" | "cancelled"; at: string }[]
+}

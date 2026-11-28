@@ -1,6 +1,6 @@
 import { generate } from "./generate"
 import { merchants } from "./merchants"
-import { Dispute, Payment, Payout, Refund } from "./types"
+import { Card, Dispute, Payment, Payout, Refund } from "./types"
 
 /**
  * In-memory store.
@@ -19,6 +19,11 @@ interface Store {
   refunds: Refund[]
   disputes: Dispute[]
   payouts: Payout[]
+  cards: Card[]
+  /** Idempotency-Key → card id. */
+  cardIdempotency: Map<string, string>
+  /** Wall-clock ms at boot; anchors the app clock to GENERATED_AT. */
+  startedAt: number
 }
 
 declare global {
@@ -28,7 +33,7 @@ declare global {
 
 function createStore(): Store {
   const { payments, refunds, disputes, payouts } = generate()
-  return { merchants, payments, refunds, disputes, payouts }
+  return { merchants, payments, refunds, disputes, payouts, cards: [], cardIdempotency: new Map(), startedAt: Date.now() }
 }
 
 export const store: Store = globalThis.__northwindStore ?? createStore()
