@@ -5,9 +5,10 @@ import { formatMoney } from "./money"
 /**
  * CSV export for the payments table.
  *
- * The column set is fixed. Ops has asked for control over it — that is
- * NWP-101 — but today everyone gets every column, including the card
- * last four, whether or not the file is going to a merchant.
+ * Ops chooses the columns and the scope (NWP-101). Both arrive from the
+ * client, so `parseExportOptions` checks them against an allowlist before
+ * they reach a query or a filename. The card last four is off unless
+ * someone asks for it, because these files go to merchants.
  */
 
 export const EXPORT_COLUMNS = [
@@ -24,6 +25,57 @@ export const EXPORT_COLUMNS = [
 ] as const
 
 export type ExportColumn = (typeof EXPORT_COLUMNS)[number]
+
+/** What ships when nobody picks columns: everything except the card last four. */
+export const DEFAULT_EXPORT_COLUMNS: readonly ExportColumn[] = EXPORT_COLUMNS.filter(
+  (column) => column !== "last4",
+)
+
+export const EXPORT_SCOPES = ["filtered", "all"] as const
+
+export type ExportScope = (typeof EXPORT_SCOPES)[number]
+
+export type ExportOptions =
+  | { ok: true; columns: ExportColumn[]; scope: ExportScope }
+  | { ok: false; message: string }
+
+const isExportColumn = (value: string): value is ExportColumn =>
+  (EXPORT_COLUMNS as readonly string[]).includes(value)
+
+/**
+ * Reads `columns` (comma-separated) and `scope` from the request and checks
+ * both against their allowlists. Requested column order is kept; duplicates
+ * are dropped. No `columns` param means the defaults; an empty one is an
+ * error, so the export never produces a file with no columns.
+ */
+export function parseExportOptions(params: URLSearchParams): ExportOptions {
+  const rawScope = params.get("scope") ?? "filtered"
+  if (!(EXPORT_SCOPES as readonly string[]).includes(rawScope)) {
+    return { ok: false, message: 'Unknown export scope. Use "filtered" or "all".' }
+  }
+  const scope = rawScope as ExportScope
+
+  const rawColumns = params.get("columns")
+  if (rawColumns === null) {
+    return { ok: true, columns: [...DEFAULT_EXPORT_COLUMNS], scope }
+  }
+
+  const requested = rawColumns
+    .split(",")
+    .map((column) => column.trim())
+    .filter(Boolean)
+  if (requested.length === 0) {
+    return { ok: false, message: "Choose at least one column." }
+  }
+
+  const unknown = requested.filter((column) => !isExportColumn(column))
+  if (unknown.length > 0) {
+    return { ok: false, message: `Unknown export column: ${unknown.join(", ")}.` }
+  }
+
+  const columns = [...new Set(requested)] as ExportColumn[]
+  return { ok: true, columns, scope }
+}
 
 function escapeCell(value: string): string {
   if (/[",\n]/.test(value)) return `"${value.replace(/"/g, '""')}"`
@@ -66,6 +118,12 @@ export function toCsv(
   return [header, ...rows].join("\n")
 }
 
-export function exportFilename(date = new Date()): string {
-  return `payments-${date.toISOString().slice(0, 10)}.csv`
+/**
+ * `payments-<label>-YYYY-MM-DD.csv`, UTC date. The label names the scope
+ * ("all", a status such as "disputed", or "filtered") and must come from an
+ * allowlisted value, never straight from the client.
+ */
+export function exportFilename(date = new Date(), label?: string): string {
+  const day = date.toISOString().slice(0, 10)
+  return label ? `payments-${label}-${day}.csv` : `payments-${day}.csv`
 }

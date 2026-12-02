@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest"
 import { Payment } from "@/data/types"
-import { EXPORT_COLUMNS, exportFilename, toCsv } from "./csv"
+import {
+  DEFAULT_EXPORT_COLUMNS,
+  EXPORT_COLUMNS,
+  exportFilename,
+  parseExportOptions,
+  toCsv,
+} from "./csv"
 
 /**
  * The export is the file ops hands to a merchant, so a broken cell is a
@@ -81,5 +87,56 @@ describe("exportFilename", () => {
     expect(exportFilename(new Date("2026-03-14T23:00:00.000Z"))).toBe(
       "payments-2026-03-14.csv",
     )
+  })
+
+  it("names the scope when given one", () => {
+    expect(exportFilename(new Date("2026-08-13T09:00:00.000Z"), "disputed")).toBe(
+      "payments-disputed-2026-08-13.csv",
+    )
+  })
+})
+
+describe("parseExportOptions", () => {
+  const parse = (query: string) => parseExportOptions(new URLSearchParams(query))
+
+  it("keeps a subset of columns in the order requested", () => {
+    const options = parse("columns=amount,id,status")
+    expect(options).toEqual({ ok: true, columns: ["amount", "id", "status"], scope: "filtered" })
+    if (!options.ok) return
+    expect(toCsv([payment], options.columns)).toBe(
+      ["amount,id,status", "$250.00,pay_0001,captured"].join("\n"),
+    )
+  })
+
+  it("leaves out the card last four by default", () => {
+    const options = parse("")
+    expect(options).toEqual({ ok: true, columns: [...DEFAULT_EXPORT_COLUMNS], scope: "filtered" })
+    expect(DEFAULT_EXPORT_COLUMNS).not.toContain("last4")
+    if (!options.ok) return
+    const [header, row] = toCsv([payment], options.columns).split("\n")
+    expect(header.split(",")).not.toContain("last4")
+    expect(row).not.toContain("4242")
+  })
+
+  it("rejects an empty selection instead of writing a file with no columns", () => {
+    expect(parse("columns=")).toEqual({ ok: false, message: "Choose at least one column." })
+    expect(parse("columns=,,")).toEqual({ ok: false, message: "Choose at least one column." })
+  })
+
+  it("rejects a column that is not on the allowlist", () => {
+    const options = parse("columns=id,card_number")
+    expect(options.ok).toBe(false)
+    if (options.ok) return
+    expect(options.message).toContain("card_number")
+  })
+
+  it("drops repeated columns", () => {
+    expect(parse("columns=id,id,amount")).toMatchObject({ columns: ["id", "amount"] })
+  })
+
+  it("accepts the two scopes and rejects anything else", () => {
+    expect(parse("scope=all")).toMatchObject({ ok: true, scope: "all" })
+    expect(parse("scope=filtered")).toMatchObject({ ok: true, scope: "filtered" })
+    expect(parse("scope=everything").ok).toBe(false)
   })
 })
