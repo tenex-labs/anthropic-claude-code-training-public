@@ -38,7 +38,7 @@ Do it in this order. The first two steps take five minutes and they are why the 
 2. **Write the spec.** `/spec docs/tickets/NWP-201.md` — Claude reads the actual codebase, asks you what is ambiguous, and writes a plan to `docs/specs/`. Review it and fix what is wrong.
 3. **Build with it loaded.** `@docs/specs/NWP-201-issue-cards.md`, then plan mode, then go.
 4. **Check yourself.** `/ship-ready`
-5. **Write the PR.** `/pr`
+5. **Write the PR.** `/northwind-pr`
 6. **Ship it.** Commit, push, open the pull request.
 
 Skipping step 2 is the most common way to lose this. It is also worth 10% of your score on its own.
@@ -49,6 +49,7 @@ Skipping step 2 is the most common way to lose this. It is also worth 10% of you
 |---|---|
 | `/spec` | Turns the ticket into a plan that cites real files |
 | `/pr` | Writes the pull request description from your branch, the ticket, and the spec |
+| `/northwind-pr` | The same, in the team's required format: standards cited by number, spec drift named, what was deliberately not done |
 | `/ship-ready` | Pre-push check: money math, UTC handling, duplicate logic, unvalidated input |
 | `bug-investigator` | A read-only subagent. Hand it a bug report and it returns a root-cause analysis with file paths. It cannot edit anything, which is exactly why you can trust the report |
 

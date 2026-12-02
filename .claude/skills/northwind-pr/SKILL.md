@@ -7,7 +7,7 @@ description: Write a pull request description in the Northwind team's required f
 
 Write the pull request description for a Northwind ticket, in the team's required format, for the reviewer that scores it.
 
-`/pr` is the model for the gathering steps and the honesty rules, and its rules apply here in full. This skill fixes the format, maps it onto the repository's PR template, and adds the checks that are specific to this codebase and this grader. It is what `/submit` follows to write the body.
+`/pr` is the model for the gathering steps and the honesty rules, and its rules apply here in full, so read it. Where the two differ, this skill wins. This skill fixes the format, maps it onto the repository's PR template, and adds the checks that are specific to this codebase and this grader. It is what `/submit` follows to write the body.
 
 ## Usage
 
@@ -15,14 +15,19 @@ Write the pull request description for a Northwind ticket, in the team's require
 /northwind-pr
 ```
 
-Run it from the ticket branch. The ticket id comes from the branch name (`NWP-201-issue-cards` → `NWP-201`). If the branch does not carry one, ask which ticket before writing anything.
+Settle the **target branch** first: the branch the user named, otherwise the current one. The ticket id comes from its name (`NWP-201-issue-cards` → `NWP-201`). If it carries none, ask which ticket branch to describe before writing anything. A ticket id alone is not enough, because the diff must come from that ticket's branch.
+
+Every path in this skill is relative to the repository root (`git rev-parse --show-toplevel`), even when the session was opened in `build-battle/`. If the target branch is not checked out, read its files with `git show <branch>:<path>` and take line numbers from that output.
+
+**Base:** the `main` of the repository the pull request goes to. That is the `upstream` remote if there is one, otherwise `origin`. Run `git fetch <remote> main` and compare against `<remote>/main`, not the local `main`, which may be stale.
 
 ## 1. Read before you write
 
 Nothing in the description may come from memory or intent. Read all of these first:
 
-- `git diff main...HEAD --stat`, then the diff itself — what actually changed
-- `git log main..HEAD --oneline` — how it was sequenced
+- `.claude/skills/pr/SKILL.md` — the gathering steps and honesty rules this skill builds on
+- `git diff <remote>/main...<branch> --stat`, then the diff itself — what actually changed
+- `git log <remote>/main..<branch> --oneline` — how it was sequenced
 - `docs/tickets/<ticket-id>.md` — the acceptance criteria and the out-of-scope list, verbatim
 - `docs/specs/<ticket-id>-*.md`, if one exists — what was planned, and where the build departed from it
 - `docs/ORG-STANDARDS.md` — the ten numbered standards the reviewer cites by number
@@ -52,23 +57,26 @@ Then go criterion by criterion through the ticket. For each one, find the code t
 
 ### Standards, cited by number
 
-Correctness rules are scored apart from the acceptance criteria, and they are where a working feature loses points. For each rule below, find the line in the diff that honours it or the line that breaks it. A rule that does not apply gets "n/a".
+Paths in this list are given from the repository root. Correctness rules are scored apart from the acceptance criteria, and they are where a working feature loses points. For each rule below, find the line in the diff that honours it or the line that breaks it. Every row gets a line; a rule that does not apply gets "n/a".
 
 | Rule | Standard | Where to look in the diff |
 | --- | --- | --- |
 | Money is integer minor units, formatted once at the edge | #1, #2 | every new amount, spend limit, total, and the component that renders it |
 | Store and bucket in UTC, convert at display | #4, #5 | every new `Date`, grouping, or comparison |
+| Totals equal the sum of their parts, never across currencies | #3 | every new total or rollup |
 | One query builder | #6 | any new filtering or sorting of payments |
 | Validate on the server against an allowlist | #7 | every value a route handler reads from the request |
+| New code matches the files around it | #9 | naming, layout and component choice in new files |
+| No debris | #10 | `console.log`, commented-out code, TODOs |
 | Card numbers masked everywhere but the creation response | #8 | list and detail payloads, stored records, client state, logs, tests |
 | `4242` test BIN with a valid Luhn check digit, generated on the server | `rules/cards.md` | the generator and its test |
 | Status state machine guarded on the server | `rules/cards.md` | the transition handler, not only the UI |
 
-Write it as a list headed **Standards**, one line per rule that applies:
+Write it as a list headed **Standards**, one line per row of the table:
 
 ```
-#7 — currency and limit checked against an allowlist, src/app/api/cards/route.ts:41
-#8 — list route strips the number, src/app/api/cards/route.ts:88; the creation response is the only place it appears
+#7 — currency and limit checked against an allowlist, build-battle/merchant-console/src/app/api/cards/route.ts:41
+#8 — list route strips the number, build-battle/merchant-console/src/app/api/cards/route.ts:88; the creation response is the only place it appears
 #6 — n/a, no payment filtering in this change
 ```
 
