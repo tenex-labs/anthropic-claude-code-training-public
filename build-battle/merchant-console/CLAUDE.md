@@ -57,6 +57,29 @@ These four explain most of the code, and breaking them is how bugs get in here.
 | `src/components/` | Tremor-based primitives and the console's own components |
 | `src/lib/` | Money, date, and CSV helpers, each with a `.test.ts` beside it. Read these before touching an amount |
 
+## Commands
+
+Run from `build-battle/merchant-console/`.
+
+```bash
+npm run dev                                          # http://localhost:3000
+npm test                                             # all Vitest tests
+npx vitest run src/lib/csv.test.ts                   # one file
+npx vitest run src/lib/csv.test.ts -t "header row"   # tests matching a name
+npm run lint
+npx tsc --noEmit                                     # type check
+npm run build
+```
+
+Tests run in a node environment with no DOM, and only `src/**/*.test.ts` is picked up (not `.tsx`).
+
+## How data flows
+
+- `data/generate.ts` builds seeded data once; `data/store.ts` holds it on `globalThis`. "Now" for the data is `GENERATED_AT` (2026-08-13), not the system clock.
+- Pages are mostly server components that call `data/` directly, not the API routes. `/payments` keeps its filters in the URL.
+- The list page, `GET /api/payments` and the CSV export share `data/queries.ts`: `parseFilters` (routes), `filterPayments`, `sortPayments`, `paginate`. The page builds its filters itself and does not call `parseFilters`.
+- Dashboard rollups live separately in `data/metrics.ts` and `data/analytics.ts`.
+
 ## Before you push
 
 Run `npm test`, then `/ship-ready`. The skill checks the rules above, not just formatting.

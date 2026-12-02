@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Northwind Payments: architecture</title>
+<style>
+  :root { --bg:#fff; --fg:#111827; --mute:#6b7280; --line:#e5e7eb; --soft:#f9fafb; --accent:#2563eb; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#0b0f19; --fg:#f3f4f6; --mute:#9ca3af; --line:#263042; --soft:#121826; --accent:#60a5fa; }
+  }
+  body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.55 system-ui, "Segoe UI", sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:32px 20px 64px; }
+  h1 { margin:0 0 4px; font-size:26px; }
+  h2 { margin:36px 0 10px; font-size:18px; border-bottom:1px solid var(--line); padding-bottom:6px; }
+  .mute { color:var(--mute); }
+  code { font:13px ui-monospace, Consolas, monospace; background:var(--soft); padding:1px 4px; border-radius:4px; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; vertical-align:top; padding:7px 10px; border-bottom:1px solid var(--line); }
+  th { color:var(--mute); font-weight:600; }
+  .scroll { overflow-x:auto; }
+  ol.flow { list-style:none; padding:0; margin:0; counter-reset:s; }
+  ol.flow li { counter-increment:s; border:1px solid var(--line); border-radius:8px; background:var(--soft); padding:10px 14px; }
+  ol.flow li + li { margin-top:26px; position:relative; }
+  ol.flow li + li::before { content:"↓"; position:absolute; top:-26px; left:18px; color:var(--accent); }
+  ol.flow strong::before { content:counter(s) ". "; color:var(--accent); }
+  ol.flow p { margin:2px 0 0; }
+</style>
+</head>
+<body>
+<main>
+<h1>Northwind Payments: merchant console</h1>
+<p class="mute">Architecture overview of <code>build-battle/merchant-console</code>. Paths below are relative to it.</p>
+
+<h2>What the app does</h2>
+<p>An internal tool for support and ops staff at a fictional payments company. All data is generated.</p>
+<div class="scroll"><table>
+  <tr><th>Route</th><th>What it shows</th></tr>
+  <tr><td><code>/overview</code></td><td>Headline figures, daily volume, recent payments. <code>/</code> redirects here. Has Monitoring and Merchants tabs.</td></tr>
+  <tr><td><code>/payments</code></td><td>Filterable, paginated table (20 per page) with CSV Export.</td></tr>
+  <tr><td><code>/payments/[id]</code></td><td>One payment: details, refunds, dispute, timeline.</td></tr>
+  <tr><td><code>/disputes</code></td><td>Disputes sorted by evidence deadline.</td></tr>
+  <tr><td><code>/payouts</code></td><td>Settlement batches grouped by status.</td></tr>
+</table></div>
+<p class="mute">The project notes also mention refunding payments and issuing cards. Cards is ticket NWP-201 and does not exist yet. The only API routes are two <code>GET</code> handlers, so there is no refund action either.</p>
+
+<h2>Tech stack</h2>
+<div class="scroll"><table>
+  <tr><th>Layer</th><th>Choice</th></tr>
+  <tr><td>Framework</td><td>Next.js 15.1.9 (App Router), React 19, TypeScript</td></tr>
+  <tr><td>UI</td><td>Tailwind CSS 3, Radix primitives, Tremor-based components, Recharts, lucide and Remix icons, next-themes</td></tr>
+  <tr><td>Data</td><td>In-memory store, generated at boot from a fixed random seed. No database; restarting resets it.</td></tr>
+  <tr><td>Tests</td><td>Vitest, node environment, covering the money, date and CSV helpers</td></tr>
+  <tr><td>Tooling</td><td>npm, ESLint, Prettier</td></tr>
+</table></div>
+
+<h2>How <code>src</code> is organized</h2>
+<div class="scroll"><table>
+  <tr><th>Folder</th><th>Contents</th></tr>
+  <tr><td><code>app/</code></td><td>Pages and layouts, one folder per route. Pages are mostly server components that read the data layer directly.</td></tr>
+  <tr><td><code>app/api/</code></td><td><code>payments/route.ts</code> (JSON list) and <code>payments/export/route.ts</code> (CSV).</td></tr>
+  <tr><td><code>components/</code></td><td>UI primitives, plus <code>ui/</code> for navigation, overview and payments pieces.</td></tr>
+  <tr><td><code>data/</code></td><td><code>types.ts</code>, <code>merchants.ts</code>, <code>generate.ts</code> (seed data), <code>store.ts</code>, <code>queries.ts</code> (the shared payment query builder), <code>metrics.ts</code> and <code>analytics.ts</code> (dashboard rollups).</td></tr>
+  <tr><td><code>lib/</code></td><td><code>money.ts</code>, <code>dates.ts</code>, <code>csv.ts</code> with tests beside them, and UI hooks and utilities.</td></tr>
+</table></div>
+<p><strong>Project rules:</strong> money is integer minor units; storage and bucketing are UTC; one query builder; validate client input on the server.</p>
+
+<h2>Payments export, end to end</h2>
+<ol class="flow">
+  <li><strong>Filters go into the URL</strong>
+    <p><code>app/payments/filter-bar.tsx</code> pushes <code>status</code>, <code>merchantId</code> and <code>search</code> to <code>/payments?…</code>.</p></li>
+  <li><strong>The page renders and builds the Export link</strong>
+    <p><code>app/payments/page.tsx</code> calls <code>queryPayments</code> for the table, and links Export to <code>/api/payments/export?…</code> with the same query string. It is a plain link, with no client-side code.</p></li>
+  <li><strong>The route parses and validates</strong>
+    <p><code>app/api/payments/export/route.ts</code> calls <code>parseFilters</code>. Status, sort and direction are allowlisted; <code>merchantId</code>, <code>search</code>, <code>from</code> and <code>to</code> pass through as strings used only for in-memory comparison.</p></li>
+  <li><strong>Filter and sort, without paginating</strong>
+    <p><code>filterPayments</code> then <code>sortPayments</code> in <code>data/queries.ts</code>, over <code>store.payments</code>. Every matching row is exported, not just the visible page.</p></li>
+  <li><strong>Serialize</strong>
+    <p><code>toCsv</code> in <code>lib/csv.ts</code> writes all ten <code>EXPORT_COLUMNS</code>: id, created_at, merchant, description, status, method, card_brand, last4, amount, currency. Amounts are formatted by <code>formatMoney</code>.</p></li>
+  <li><strong>Download</strong>
+    <p>The response is <code>text/csv</code> with an attachment filename of <code>payments-YYYY-MM-DD.csv</code> (UTC date).</p></li>
+</ol>
+<p class="mute"><code>GET /api/payments</code> uses the same builder through <code>queryPayments</code>, but the payments page does not call it over HTTP.</p>
+
+<h2>Where NWP-101 fits</h2>
+<div class="scroll"><table>
+  <tr><th>Requirement</th><th>Likely change</th></tr>
+  <tr><td>Options dialog</td><td>New client component replacing the link in <code>app/payments/page.tsx</code></td></tr>
+  <tr><td>Column choice, last4 off by default</td><td>Pass columns to the route and check them against <code>EXPORT_COLUMNS</code>. <code>toCsv</code> already accepts a column list.</td></tr>
+  <tr><td>Current filter or all, with row count</td><td>Route accepts a scope; the dialog needs both counts</td></tr>
+  <tr><td>Filename with scope and date</td><td>Extend <code>exportFilename</code></td></tr>
+  <tr><td>No columns disables Download</td><td>Dialog state, plus a server-side check</td></tr>
+</table></div>
+
+<h2>Things noticed while reading</h2>
+<ul>
+  <li><code>sortPayments</code> compares amounts as strings, so sorting by amount is not numeric. This affects the list API and export.</li>
+  <li>The <code>amount</code> column includes a currency symbol and thousands separators, which spreadsheets may read as text.</li>
+  <li><code>escapeCell</code> does not neutralize cells starting with <code>=</code>, <code>+</code>, <code>-</code> or <code>@</code> (spreadsheet formula injection).</li>
+  <li>Search matches card last four, so dropping that column does not stop it from affecting which rows are exported.</li>
+  <li><code>dailyVolume</code> in <code>data/metrics.ts</code> buckets by the server's local date, against the UTC rule.</li>
+</ul>
+<p class="mute">Found by reading the code on 2026-12-02; not reproduced by running tests.</p>
+</main>
+</body>
+</html>
