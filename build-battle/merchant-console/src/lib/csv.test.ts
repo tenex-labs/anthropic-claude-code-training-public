@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest"
 import { Payment } from "@/data/types"
-import { EXPORT_COLUMNS, exportFilename, toCsv } from "./csv"
+import {
+  DEFAULT_EXPORT_COLUMNS,
+  EXPORT_COLUMNS,
+  exportFilename,
+  parseExportColumns,
+  toCsv,
+} from "./csv"
 
 /**
  * The export is the file ops hands to a merchant, so a broken cell is a
@@ -76,10 +82,55 @@ describe("toCsv", () => {
   })
 })
 
+/**
+ * Column selection arrives from the client as a query param, so this is the
+ * allowlist boundary. Anything it lets through reaches the serializer.
+ */
+describe("parseExportColumns", () => {
+  it("keeps a subset of columns in the order requested", () => {
+    const columns = parseExportColumns("amount,id,merchant")
+    expect(columns).toEqual(["amount", "id", "merchant"])
+    expect(toCsv([payment], columns!)).toBe(
+      ["amount,id,merchant", "$250.00,pay_0001,Lumen Coffee Roasters"].join("\n"),
+    )
+  })
+
+  it("excludes the card last four by default, and nothing else", () => {
+    const columns = parseExportColumns(null)
+    expect(columns).not.toContain("last4")
+    expect(columns).toEqual(EXPORT_COLUMNS.filter((c) => c !== "last4"))
+    expect(columns).toBe(DEFAULT_EXPORT_COLUMNS)
+  })
+
+  it("includes the card last four only when asked for explicitly", () => {
+    expect(parseExportColumns("id,last4")).toEqual(["id", "last4"])
+  })
+
+  it("rejects an empty selection rather than producing an empty file", () => {
+    expect(parseExportColumns("")).toBeNull()
+    expect(parseExportColumns(" , ,")).toBeNull()
+  })
+
+  it("rejects the whole request when any column is outside the allowlist", () => {
+    expect(parseExportColumns("id,card_number")).toBeNull()
+    expect(parseExportColumns("id,ID")).toBeNull()
+  })
+
+  it("collapses duplicates to the first mention and ignores stray whitespace", () => {
+    expect(parseExportColumns(" id , amount,id ")).toEqual(["id", "amount"])
+  })
+})
+
 describe("exportFilename", () => {
   it("stamps the UTC date, so two exports on the same day collide by design", () => {
     expect(exportFilename(new Date("2026-03-14T23:00:00.000Z"))).toBe(
       "payments-2026-03-14.csv",
     )
+  })
+
+  it("puts the scope label between the prefix and the date", () => {
+    const date = new Date("2026-08-13T09:00:00.000Z")
+    expect(exportFilename(date, "disputed")).toBe("payments-disputed-2026-08-13.csv")
+    expect(exportFilename(date, "all")).toBe("payments-all-2026-08-13.csv")
   })
 })

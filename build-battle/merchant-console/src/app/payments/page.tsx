@@ -11,11 +11,18 @@ import {
 import { StatusBadge } from "@/components/ui/payments/StatusBadge"
 import { merchantById, merchants } from "@/data/merchants"
 import { queryPayments } from "@/data/queries"
+import { store } from "@/data/store"
 import { PaymentFilters, PaymentStatus } from "@/data/types"
+import {
+  DEFAULT_EXPORT_COLUMNS,
+  EXPORT_COLUMNS,
+  ExportColumn,
+  exportFilename,
+} from "@/lib/csv"
 import { formatDate } from "@/lib/dates"
 import { formatMoney } from "@/lib/money"
-import { Download } from "lucide-react"
 import Link from "next/link"
+import { ExportDialog } from "./export-dialog"
 import { PaymentsFilterBar } from "./filter-bar"
 
 const STATUSES: (PaymentStatus | "all")[] = [
@@ -26,6 +33,19 @@ const STATUSES: (PaymentStatus | "all")[] = [
   "disputed",
   "failed",
 ]
+
+const COLUMN_LABELS: Record<ExportColumn, string> = {
+  id: "Payment ID",
+  created_at: "Created (UTC)",
+  merchant: "Merchant",
+  description: "Description",
+  status: "Status",
+  method: "Method",
+  card_brand: "Card brand",
+  last4: "Card last four",
+  amount: "Amount",
+  currency: "Currency",
+}
 
 export default async function PaymentsPage({
   searchParams,
@@ -53,6 +73,13 @@ export default async function PaymentsPage({
     return `/payments?${q.toString()}`
   }
 
+  // The export ignores the page, so the dialog's query carries filters only.
+  const exportQuery = new URLSearchParams(query)
+  exportQuery.delete("page")
+  const scopeLabel =
+    filters.status && filters.status !== "all" ? filters.status : "filtered"
+  const now = new Date()
+
   return (
     <section aria-label="Payments">
       <div className="flex flex-col justify-between gap-2 px-4 py-6 sm:flex-row sm:items-center sm:p-6">
@@ -65,15 +92,19 @@ export default async function PaymentsPage({
             search: filters.search ?? "",
           }}
         />
-        <Button variant="secondary" className="w-full gap-2 py-1.5 sm:w-fit" asChild>
-          <a href={`/api/payments/export?${query.toString()}`}>
-            <Download
-              className="-ml-0.5 size-4 shrink-0 text-gray-400 dark:text-gray-600"
-              aria-hidden="true"
-            />
-            Export
-          </a>
-        </Button>
+        <ExportDialog
+          columns={EXPORT_COLUMNS.map((id) => ({
+            id,
+            label: COLUMN_LABELS[id],
+            checked: DEFAULT_EXPORT_COLUMNS.includes(id),
+          }))}
+          query={exportQuery.toString()}
+          counts={{ filtered: total, all: store.payments.length }}
+          filenames={{
+            filtered: exportFilename(now, scopeLabel),
+            all: exportFilename(now, "all"),
+          }}
+        />
       </div>
 
       <TableRoot className="border-t border-gray-200 dark:border-gray-800">
