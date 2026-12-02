@@ -5,9 +5,10 @@ import { formatMoney } from "./money"
 /**
  * CSV export for the payments table.
  *
- * The column set is fixed. Ops has asked for control over it — that is
- * NWP-101 — but today everyone gets every column, including the card
- * last four, whether or not the file is going to a merchant.
+ * Ops chooses which columns ship (NWP-101). Column names arrive from the
+ * client, so they are only ever matched against EXPORT_COLUMNS — never
+ * interpolated into a query or a filename. The card last four is left out
+ * unless someone asks for it, because these files go to merchants.
  */
 
 export const EXPORT_COLUMNS = [
@@ -24,6 +25,48 @@ export const EXPORT_COLUMNS = [
 ] as const
 
 export type ExportColumn = (typeof EXPORT_COLUMNS)[number]
+
+/** What an export contains when nobody chooses: everything but the card last four. */
+export const DEFAULT_EXPORT_COLUMNS: readonly ExportColumn[] = EXPORT_COLUMNS.filter(
+  (column) => column !== "last4",
+)
+
+export type ParsedColumns =
+  | { ok: true; columns: ExportColumn[] }
+  | { ok: false; error: string }
+
+function isExportColumn(name: string): name is ExportColumn {
+  return (EXPORT_COLUMNS as readonly string[]).includes(name)
+}
+
+/**
+ * Validate the `columns` query param against the allowlist.
+ *
+ * - Absent (`null`) means "not chosen" and gets the defaults.
+ * - Present but empty is a deliberate empty selection, which is rejected:
+ *   an export with no columns is never what anyone wanted.
+ * - Order is kept as requested; repeats are dropped.
+ */
+export function parseExportColumns(raw: string | null): ParsedColumns {
+  if (raw === null) return { ok: true, columns: [...DEFAULT_EXPORT_COLUMNS] }
+
+  const names = raw
+    .split(",")
+    .map((name) => name.trim())
+    .filter(Boolean)
+  if (names.length === 0) {
+    return { ok: false, error: "Choose at least one column to export." }
+  }
+
+  const columns: ExportColumn[] = []
+  for (const name of names) {
+    if (!isExportColumn(name)) {
+      return { ok: false, error: `"${name}" is not an exportable column.` }
+    }
+    if (!columns.includes(name)) columns.push(name)
+  }
+  return { ok: true, columns }
+}
 
 function escapeCell(value: string): string {
   if (/[",\n]/.test(value)) return `"${value.replace(/"/g, '""')}"`
@@ -66,6 +109,13 @@ export function toCsv(
   return [header, ...rows].join("\n")
 }
 
-export function exportFilename(date = new Date()): string {
-  return `payments-${date.toISOString().slice(0, 10)}.csv`
+/**
+ * `payments-YYYY-MM-DD.csv`, or `payments-<label>-YYYY-MM-DD.csv` when the
+ * export has a scope label. Callers pass only allowlisted labels (a status,
+ * "all", "filtered"); anything outside [a-z0-9-] is stripped regardless.
+ */
+export function exportFilename(date = new Date(), label?: string): string {
+  const day = date.toISOString().slice(0, 10)
+  const safe = label?.toLowerCase().replace(/[^a-z0-9-]/g, "")
+  return safe ? `payments-${safe}-${day}.csv` : `payments-${day}.csv`
 }

@@ -4,17 +4,17 @@ The exercise wrapper. The application itself lives in `merchant-console/` and ha
 
 ## What you are doing here
 
-Taking ticket NWP-201 end to end in a codebase you did not write, in 40 minutes, then submitting it as a pull request to be scored.
+Taking one ticket end to end in a codebase you did not write, in 40 minutes, then submitting it as a pull request to be scored.
 
-- Ticket: `docs/tickets/NWP-201.md` at the repository root
+- Tickets: `docs/tickets/` at the repository root, for example `NWP-101.md` (export options) or `NWP-201.md` (issue virtual cards). `<TICKET>` below means the one you are working
 - Your plan goes in: `docs/specs/`
 - App: `merchant-console/` — read its CLAUDE.md before writing code
 
 ## The order that works
 
-1. `@docs/tickets/NWP-201.md` — read it, including the out-of-scope list
-2. `/spec docs/tickets/NWP-201.md` — build the context, review what it wrote
-3. `@docs/specs/NWP-201-issue-cards.md` — load the plan, then plan mode, then build
+1. `@docs/tickets/<TICKET>.md` — read it, including any notes and out-of-scope list
+2. `/spec docs/tickets/<TICKET>.md` — build the context, review what it wrote
+3. `@docs/specs/<TICKET>-<slug>.md` — load the plan, then plan mode, then build
 4. `/ship-ready` — check yourself
 5. `/pr` — write the description
 6. Commit, push, open the pull request
@@ -27,8 +27,8 @@ Taking ticket NWP-201 end to end in a codebase you did not write, in 40 minutes,
 
 ## Workflow rules
 
-- Branch from `main` using the ticket ID: `NWP-201-issue-cards`
-- Commit subjects start with the ticket ID: `NWP-201: issue virtual cards`
+- Branch from `main` using the ticket ID and a short slug: `NWP-101-export-options`, `NWP-201-issue-cards`
+- Commit subjects start with the ticket ID: `NWP-101: add export options dialog`
 - Read before you edit. The console already has money helpers, date helpers, and a query builder; a second implementation of any of them costs points
 - Never edit seed data to make a failing case disappear
 - No database, no ORM, no migrations. The store is in memory on purpose and persistence is a different ticket

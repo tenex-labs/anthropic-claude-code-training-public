@@ -13,13 +13,32 @@ npm run dev
 
 No database, no seed step, no Docker.
 
+## Commands
+
+```bash
+npm run dev                          # http://localhost:3000
+npm test                             # whole suite, under a second
+npx vitest run src/lib/csv.test.ts   # one file
+npx vitest run -t "quotes cells"     # one test, by name
+npm run lint
+npm run build
+```
+
+Vitest runs in plain Node with no DOM and only picks up `src/**/*.test.ts`, so tests cover helpers and data code, not components.
+
 ## Data lives in memory
 
-Seed data is JSON, loaded into a store module at boot. Route handlers read and write that store.
+Seed data is generated at boot by `src/data/generate.ts` from a fixed seed (`20260813`), so every machine gets identical records and a bug reproduces the same way everywhere. The result is held in `src/data/store.ts` on `globalThis`, so dev-server hot reloads do not reset it.
 
 - Writes last for the life of the dev server and vanish on restart. That is expected.
 - Persistence is tracked separately as NWP-203. **Do not add a database, an ORM, or migrations.**
-- If you need more seed data, add it to the JSON. Never edit seed data to make a failing case disappear.
+- If you need more seed data, extend the generator. Never edit seed data to make a failing case disappear.
+
+## How a request flows
+
+- **Pages are server components that call `src/data/queries.ts` directly.** They do not fetch from `/api`. `src/app/payments/page.tsx` calls `queryPayments`, for example.
+- **Route handlers in `src/app/api/` exist for clients outside the page render:** `GET /api/payments` returns paginated JSON, and `GET /api/payments/export` returns the CSV.
+- **Every path reads the store through the query builder.** `parseFilters` validates params, `filterPayments` and `sortPayments` select rows, and `paginate` slices them. `queryPayments` composes all three, while the export skips pagination so the file holds every matching row.
 
 ## Where the rest of the context lives
 
@@ -53,7 +72,7 @@ These four explain most of the code, and breaking them is how bugs get in here.
 | --- | --- |
 | `src/app/` | Console routes: overview, payments, disputes, payouts. Cards is NWP-201 and does not exist yet |
 | `src/app/api/` | Route handlers |
-| `src/data/` | Seed JSON, the in-memory store, and types |
+| `src/data/` | Seed generator, the in-memory store, the query builder, and types |
 | `src/components/` | Tremor-based primitives and the console's own components |
 | `src/lib/` | Money, date, and CSV helpers, each with a `.test.ts` beside it. Read these before touching an amount |
 
