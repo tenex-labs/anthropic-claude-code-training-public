@@ -5,7 +5,7 @@ description: Run a pre-ship quality check on the merchant console before opening
 
 # /ship-ready
 
-Run a pre-ship quality check on the merchant console before opening a pull request. Scan the TypeScript and TSX files under `merchant-console/src/` and report issues.
+Run a pre-ship quality check on this branch's changes before opening a pull request. Review only the TypeScript and TSX files this branch changes under `build-battle/merchant-console/src/`, including uncommitted work. List them with `git diff --name-only main -- build-battle/merchant-console/src` (committed, staged and unstaged changes) plus `git ls-files --others --exclude-standard -- build-battle/merchant-console/src` (new untracked files), and check and report on those files only. Do not scan or report on files the branch did not touch. If the list is empty, say so and stop.
 
 ## Checks to Run
 
@@ -16,7 +16,7 @@ Run a pre-ship quality check on the merchant console before opening a pull reque
 5. **TODO/FIXME scan** — Find TODO, FIXME, HACK, and XXX comments. List each with file and line number.
 6. **Console audit** — Find `console.log`, `console.warn`, and `console.error` that should not ship.
 7. **Accessibility basics** — Dialogs have accessible names, inputs have labels, buttons have discernible text, and heading levels do not skip.
-8. **Tests** — Report whether `npm test` passes, and whether the change you are shipping is covered by one.
+8. **Tests** — Run `npm test` in `build-battle/merchant-console` (the repository root has no `package.json`). Report whether it passes, and whether the change you are shipping is covered by one.
 
 ## Output Format
 

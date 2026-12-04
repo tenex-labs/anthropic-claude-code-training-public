@@ -45,11 +45,14 @@ Skipping step 2 is the most common way to lose this. It is also worth 10% of you
 
 ## What you have to work with
 
+Open Claude Code at the repository root; the skills and subagent live in `.claude/` there.
+
 | | What it does |
 |---|---|
 | `/spec` | Turns the ticket into a plan that cites real files |
 | `/pr` | Writes the pull request description from your branch, the ticket, and the spec |
 | `/ship-ready` | Pre-push check: money math, UTC handling, duplicate logic, unvalidated input |
+| `/submit` | Pushes your branch to your fork and opens the pull request against this repo |
 | `bug-investigator` | A read-only subagent. Hand it a bug report and it returns a root-cause analysis with file paths. It cannot edit anything, which is exactly why you can trust the report |
 
 Try the subagent on [NWP-102](../docs/tickets/NWP-102.md) if you finish early. Nothing in this repository stops you from adding your own skills, subagents, or hooks either — a hook that blocks a push when tests fail is a good ninety seconds of work.

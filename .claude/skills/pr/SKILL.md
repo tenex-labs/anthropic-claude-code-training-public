@@ -7,7 +7,7 @@ description: Write the pull request description for the work in the current bran
 
 Write the pull request description for the work in this branch.
 
-The reviewer reads this before it reads your diff, and it is worth 10% of your Build Battle score on its own. It takes ninety seconds and it is the cheapest points on the board.
+The reviewer reads this before it reads your diff, and it is worth 5% of your Build Battle score on its own. It takes ninety seconds and it is the cheapest points on the board.
 
 ## What to do
 

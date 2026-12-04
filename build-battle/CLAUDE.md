@@ -21,9 +21,9 @@ Taking ticket NWP-201 end to end in a codebase you did not write, in 40 minutes,
 
 ## What is preloaded
 
-- Skills: `/spec`, `/pr`, `/ship-ready`
+- Skills: `/spec`, `/pr`, `/ship-ready`, `/submit`, in `.claude/` at the repository root. Open Claude Code there
 - Subagent: `bug-investigator`, read-only, for diagnosing a report before anyone edits code
-- No hooks. Add your own if you want one.
+- No hooks ship with the repository. You add your own during the workshop.
 
 ## Workflow rules
 

@@ -34,8 +34,10 @@ jobs:
 
       - name: Get PR description
         id: pr
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
         run: |
-          echo '${{ github.event.pull_request.body }}' > /tmp/pr-body.txt
+          printf '%s\n' "$PR_BODY" > /tmp/pr-body.txt
 
       - name: Read grading prompt
         id: prompt
@@ -143,6 +145,8 @@ jobs:
             }
 
       - name: Summary
+        env:
+          SCORE: ${{ steps.score.outputs.score }}
         run: |
-          echo "### 🏆 Build Battle Score: ${{ steps.score.outputs.score }} / 1.00" >> $GITHUB_STEP_SUMMARY
+          printf '### 🏆 Build Battle Score: %s / 100\n' "$SCORE" >> $GITHUB_STEP_SUMMARY
           cat /tmp/review.txt >> $GITHUB_STEP_SUMMARY

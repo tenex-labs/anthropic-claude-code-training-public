@@ -18,7 +18,7 @@ You have read-only access on purpose. You cannot edit files, run commands, or ch
 
 ## What to look for in this codebase
 
-The conventions in `merchant-console/CLAUDE.md` are where the bugs live. Check them specifically:
+The conventions in `build-battle/merchant-console/CLAUDE.md` are where the bugs live. Check them specifically:
 
 - **Money handled as anything other than integer minor units.** Float arithmetic on amounts, `parseFloat`, division by 100 outside a formatter, `toFixed` producing a stored value. Accumulating drift usually means this.
 - **Local time where UTC belongs.** Bucketing, grouping, and comparison must be UTC. A symptom that only affects merchants outside your own timezone is almost always this.
