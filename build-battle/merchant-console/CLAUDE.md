@@ -8,18 +8,28 @@ Northwind Payments is fictional. Every merchant, cardholder, amount, and card in
 
 ```bash
 npm install
-npm run dev
+npm run dev                          # http://localhost:3000 (also in .claude/launch.json at the repo root)
+npm test                             # vitest run: Node env, no DOM, src/**/*.test.ts only
+npx vitest run src/lib/csv.test.ts   # one file
+npx vitest run -t "exportFilename"   # one test or describe block, by name
+npm run lint
 ```
 
 No database, no seed step, no Docker.
 
 ## Data lives in memory
 
-Seed data is JSON, loaded into a store module at boot. Route handlers read and write that store.
+Seed data is generated deterministically in `src/data/generate.ts`: a fixed `SEED` and a fixed `GENERATED_AT` of 2026-08-13 UTC, so every machine gets identical records and "the last 30 days" never moves. `src/data/store.ts` builds it once and pins it on `globalThis` so dev-server reloads do not reset it. Route handlers read and write that store.
 
 - Writes last for the life of the dev server and vanish on restart. That is expected.
 - Persistence is tracked separately as NWP-203. **Do not add a database, an ORM, or migrations.**
-- If you need more seed data, add it to the JSON. Never edit seed data to make a failing case disappear.
+- If you need more seed data, extend the generator. Never edit seed data to make a failing case disappear.
+
+## How a payments request flows
+
+`src/data/queries.ts` is the query builder: `parseFilters(searchParams)` (the allowlist) → `filterPayments` → `sortPayments` → `paginate`. `queryPayments` chains all four and backs `GET /api/payments`.
+
+`GET /api/payments/export` runs parse → filter → sort without `paginate`, so it gets every matching row, then serializes with `toCsv` / `exportFilename` from `src/lib/csv.ts`. Extend those rather than adding a new path.
 
 ## Where the rest of the context lives
 
@@ -53,9 +63,15 @@ These four explain most of the code, and breaking them is how bugs get in here.
 | --- | --- |
 | `src/app/` | Console routes: overview, payments, disputes, payouts. Cards is NWP-201 and does not exist yet |
 | `src/app/api/` | Route handlers |
-| `src/data/` | Seed JSON, the in-memory store, and types |
+| `src/data/` | Seed generator, the in-memory store, the query builder, and types |
 | `src/components/` | Tremor-based primitives and the console's own components |
 | `src/lib/` | Money, date, and CSV helpers, each with a `.test.ts` beside it. Read these before touching an amount |
+
+## Release Standards
+
+- All changes need test evidence before merging.
+- No direct commits to `main`. Work on a branch and merge through a pull request.
+- Every PR must include a one-line business impact summary.
 
 ## Before you push
 
