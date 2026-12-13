@@ -5,9 +5,9 @@ import { formatMoney } from "./money"
 /**
  * CSV export for the payments table.
  *
- * The column set is fixed. Ops has asked for control over it — that is
- * NWP-101 — but today everyone gets every column, including the card
- * last four, whether or not the file is going to a merchant.
+ * EXPORT_COLUMNS is the allowlist of what can be exported. Which of them
+ * end up in a file is the caller's choice (NWP-101), validated by
+ * parseExportColumns.
  */
 
 export const EXPORT_COLUMNS = [
@@ -24,6 +24,45 @@ export const EXPORT_COLUMNS = [
 ] as const
 
 export type ExportColumn = (typeof EXPORT_COLUMNS)[number]
+
+/**
+ * What an export contains when nobody asks for anything else. The card last
+ * four is left out: it has to be chosen, never forgotten.
+ */
+export const DEFAULT_EXPORT_COLUMNS: readonly ExportColumn[] =
+  EXPORT_COLUMNS.filter((column) => column !== "last4")
+
+export type ParsedColumns =
+  | { ok: true; columns: ExportColumn[] }
+  | { ok: false; error: string }
+
+/**
+ * Validates a client-supplied, comma-separated column list against the
+ * allowlist. `null` (parameter absent) means the defaults. The requested order
+ * is kept and repeats are dropped; an unknown name or an empty selection is
+ * rejected rather than quietly repaired.
+ */
+export function parseExportColumns(raw: string | null): ParsedColumns {
+  if (raw === null) return { ok: true, columns: [...DEFAULT_EXPORT_COLUMNS] }
+
+  const names = raw
+    .split(",")
+    .map((name) => name.trim())
+    .filter((name) => name !== "")
+
+  if (names.length === 0) {
+    return { ok: false, error: "Select at least one column to export." }
+  }
+
+  const columns: ExportColumn[] = []
+  for (const name of names) {
+    if (!(EXPORT_COLUMNS as readonly string[]).includes(name)) {
+      return { ok: false, error: "One of the requested columns is not exportable." }
+    }
+    if (!columns.includes(name as ExportColumn)) columns.push(name as ExportColumn)
+  }
+  return { ok: true, columns }
+}
 
 function escapeCell(value: string): string {
   if (/[",\n]/.test(value)) return `"${value.replace(/"/g, '""')}"`
@@ -66,6 +105,13 @@ export function toCsv(
   return [header, ...rows].join("\n")
 }
 
-export function exportFilename(date = new Date()): string {
-  return `payments-${date.toISOString().slice(0, 10)}.csv`
+/**
+ * `label` says what the file covers ("all", or a status such as "disputed").
+ * Callers pass allowlisted values only; anything else is dropped here so
+ * client input can never reach the content-disposition header.
+ */
+export function exportFilename(date = new Date(), label?: string): string {
+  const stamp = date.toISOString().slice(0, 10)
+  const safe = label && /^[a-z_]+$/.test(label) ? `${label}-` : ""
+  return `payments-${safe}${stamp}.csv`
 }

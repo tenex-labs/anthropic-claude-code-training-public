@@ -1,25 +1,55 @@
 import { filterPayments, parseFilters, sortPayments } from "@/data/queries"
-import { exportFilename, toCsv } from "@/lib/csv"
-import { NextRequest } from "next/server"
+import { exportFilename, parseExportColumns, toCsv } from "@/lib/csv"
+import { NextRequest, NextResponse } from "next/server"
+
+const SCOPES = ["filtered", "all"] as const
+type Scope = (typeof SCOPES)[number]
+
+function badRequest(error: string) {
+  return NextResponse.json({ error }, { status: 400 })
+}
 
 /**
- * Exports the payments table as CSV.
+ * Exports payments as CSV.
  *
- * Honors the active filters and reuses the query builder, but the column set
- * and the scope are fixed. Giving ops control over both is NWP-101.
+ * `columns` — comma-separated, checked against the export allowlist. Absent
+ *   means the defaults, which leave out the card last four.
+ * `scope` — `filtered` (default) honors the active filters; `all` ignores them.
+ *
+ * Either way the rows come from the one query builder, unpaginated, so the
+ * file holds every matching payment rather than the page on screen.
  */
 export function GET(request: NextRequest) {
-  const filters = parseFilters(request.nextUrl.searchParams)
+  const params = request.nextUrl.searchParams
+
+  const parsed = parseExportColumns(params.get("columns"))
+  if (!parsed.ok) return badRequest(parsed.error)
+
+  const scopeParam = params.get("scope") ?? "filtered"
+  if (!(SCOPES as readonly string[]).includes(scopeParam)) {
+    return badRequest("Scope must be either filtered or all.")
+  }
+  const scope = scopeParam as Scope
+
+  const filters = parseFilters(params)
   const rows = sortPayments(
-    filterPayments(filters),
+    filterPayments(scope === "all" ? { status: "all" } : filters),
     filters.sort,
     filters.direction,
   )
 
-  return new Response(toCsv(rows), {
+  // Both label sources are allowlisted: a literal, or a status parseFilters accepted.
+  const label =
+    scope === "all"
+      ? "all"
+      : filters.status && filters.status !== "all"
+        ? filters.status
+        : undefined
+
+  return new Response(toCsv(rows, parsed.columns), {
     headers: {
       "content-type": "text/csv; charset=utf-8",
-      "content-disposition": `attachment; filename="${exportFilename()}"`,
+      "content-disposition": `attachment; filename="${exportFilename(new Date(), label)}"`,
     },
   })
 }
