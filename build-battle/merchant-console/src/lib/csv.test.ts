@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest"
 import { Payment } from "@/data/types"
-import { EXPORT_COLUMNS, exportFilename, toCsv } from "./csv"
+import {
+  DEFAULT_EXPORT_COLUMNS,
+  EXPORT_COLUMNS,
+  exportFilename,
+  parseExportColumns,
+  toCsv,
+} from "./csv"
 
 /**
  * The export is the file ops hands to a merchant, so a broken cell is a
@@ -78,8 +84,52 @@ describe("toCsv", () => {
 
 describe("exportFilename", () => {
   it("stamps the UTC date, so two exports on the same day collide by design", () => {
-    expect(exportFilename(new Date("2026-03-14T23:00:00.000Z"))).toBe(
-      "payments-2026-03-14.csv",
+    expect(exportFilename({ scope: "filter" }, new Date("2026-03-14T23:00:00.000Z"))).toBe(
+      "payments-filtered-2026-03-14.csv",
     )
+  })
+
+  it("labels the file by scope and status", () => {
+    const date = new Date("2026-03-14T23:00:00.000Z")
+    expect(exportFilename({ scope: "all" }, date)).toBe("payments-all-2026-03-14.csv")
+    expect(exportFilename({ scope: "filter", status: "disputed" }, date)).toBe(
+      "payments-disputed-2026-03-14.csv",
+    )
+    expect(exportFilename({ scope: "filter", status: "all" }, date)).toBe(
+      "payments-filtered-2026-03-14.csv",
+    )
+  })
+})
+
+describe("parseExportColumns", () => {
+  it("keeps a subset of columns in the requested order", () => {
+    const { columns, invalid } = parseExportColumns("amount,id,status")
+    expect(columns).toEqual(["amount", "id", "status"])
+    expect(invalid).toEqual([])
+    expect(toCsv([payment], columns)).toBe(
+      ["amount,id,status", "$250.00,pay_0001,captured"].join("\n"),
+    )
+  })
+
+  it("leaves out the card last four by default", () => {
+    const { columns, invalid } = parseExportColumns(null)
+    expect(columns).not.toContain("last4")
+    expect(columns).toEqual([...DEFAULT_EXPORT_COLUMNS])
+    expect(invalid).toEqual([])
+    const csv = toCsv([payment], columns)
+    expect(csv.split("\n")[0]).not.toContain("last4")
+    expect(csv).not.toContain("4242")
+  })
+
+  it("parses an empty selection to no columns and no invalid names", () => {
+    expect(parseExportColumns("")).toEqual({ columns: [], invalid: [] })
+    expect(parseExportColumns(" , ,")).toEqual({ columns: [], invalid: [] })
+  })
+
+  it("reports unknown names instead of writing them, and drops duplicates", () => {
+    expect(parseExportColumns("id,pan,id")).toEqual({
+      columns: ["id"],
+      invalid: ["pan"],
+    })
   })
 })
