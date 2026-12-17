@@ -25,6 +25,55 @@ export const EXPORT_COLUMNS = [
 
 export type ExportColumn = (typeof EXPORT_COLUMNS)[number]
 
+/** What ships when the client does not choose. Card last-four is opt-in. */
+export const DEFAULT_EXPORT_COLUMNS: readonly ExportColumn[] =
+  EXPORT_COLUMNS.filter((column) => column !== "last4")
+
+export const EXPORT_SCOPES = ["filter", "all"] as const
+export type ExportScope = (typeof EXPORT_SCOPES)[number]
+
+export type ColumnSelection =
+  | { ok: true; columns: ExportColumn[] }
+  | { ok: false; error: string }
+
+/**
+ * Validate a client-supplied `columns` param (comma separated) against
+ * EXPORT_COLUMNS. Keeps the requested order. A missing param means the
+ * defaults; an empty one, an unknown name, or a repeat is rejected.
+ */
+export function parseExportColumns(
+  param: string | null | undefined,
+): ColumnSelection {
+  if (param === null || param === undefined) {
+    return { ok: true, columns: [...DEFAULT_EXPORT_COLUMNS] }
+  }
+  if (param.trim() === "") {
+    return { ok: false, error: "Select at least one column to export." }
+  }
+
+  const columns: ExportColumn[] = []
+  for (const name of param.split(",").map((part) => part.trim())) {
+    if (!(EXPORT_COLUMNS as readonly string[]).includes(name)) {
+      return { ok: false, error: "Unknown export column." }
+    }
+    if (columns.includes(name as ExportColumn)) {
+      return { ok: false, error: "Each column can be selected only once." }
+    }
+    columns.push(name as ExportColumn)
+  }
+  return { ok: true, columns }
+}
+
+/** Validate a client-supplied `scope` param. Missing means the current filter. */
+export function parseExportScope(
+  param: string | null | undefined,
+): ExportScope | null {
+  if (param === null || param === undefined) return "filter"
+  return (EXPORT_SCOPES as readonly string[]).includes(param)
+    ? (param as ExportScope)
+    : null
+}
+
 function escapeCell(value: string): string {
   if (/[",\n]/.test(value)) return `"${value.replace(/"/g, '""')}"`
   return value
@@ -66,6 +115,12 @@ export function toCsv(
   return [header, ...rows].join("\n")
 }
 
-export function exportFilename(date = new Date()): string {
-  return `payments-${date.toISOString().slice(0, 10)}.csv`
+/**
+ * `label` names the scope, e.g. "disputed" or "all". Callers pass allowlisted
+ * values; anything that is not a plain lowercase word is dropped regardless.
+ */
+export function exportFilename(date = new Date(), label?: string): string {
+  const day = date.toISOString().slice(0, 10)
+  const part = label && /^[a-z_]+$/.test(label) ? `-${label}` : ""
+  return `payments${part}-${day}.csv`
 }
