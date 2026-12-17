@@ -1,25 +1,52 @@
 import { filterPayments, parseFilters, sortPayments } from "@/data/queries"
-import { exportFilename, toCsv } from "@/lib/csv"
+import {
+  exportFilename,
+  parseExportColumns,
+  parseExportScope,
+  toCsv,
+} from "@/lib/csv"
 import { NextRequest } from "next/server"
 
 /**
- * Exports the payments table as CSV.
+ * Exports payments as CSV.
  *
- * Honors the active filters and reuses the query builder, but the column set
- * and the scope are fixed. Giving ops control over both is NWP-101.
+ * `columns` (comma separated, order kept) and `scope` (`filter` or `all`) come
+ * from the client, so both are checked against allowlists before anything else
+ * happens. Rows still come from the shared query builder.
  */
+function badRequest(message: string) {
+  return Response.json({ error: message }, { status: 400 })
+}
+
 export function GET(request: NextRequest) {
-  const filters = parseFilters(request.nextUrl.searchParams)
+  const params = request.nextUrl.searchParams
+
+  const selection = parseExportColumns(params.get("columns"))
+  if (!selection.ok) return badRequest(selection.error)
+
+  const scope = parseExportScope(params.get("scope"))
+  if (!scope) return badRequest("Unknown export scope.")
+
+  const parsed = parseFilters(params)
+  // "all" drops the filters but keeps the requested ordering.
+  const filters =
+    scope === "all"
+      ? { sort: parsed.sort, direction: parsed.direction }
+      : parsed
+
   const rows = sortPayments(
     filterPayments(filters),
     filters.sort,
     filters.direction,
   )
 
-  return new Response(toCsv(rows), {
+  const label =
+    scope === "all" ? "all" : parsed.status !== "all" ? parsed.status : undefined
+
+  return new Response(toCsv(rows, selection.columns), {
     headers: {
       "content-type": "text/csv; charset=utf-8",
-      "content-disposition": `attachment; filename="${exportFilename()}"`,
+      "content-disposition": `attachment; filename="${exportFilename(new Date(), label)}"`,
     },
   })
 }
