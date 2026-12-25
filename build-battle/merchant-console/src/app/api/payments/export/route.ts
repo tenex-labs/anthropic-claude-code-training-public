@@ -1,25 +1,49 @@
 import { filterPayments, parseFilters, sortPayments } from "@/data/queries"
-import { exportFilename, toCsv } from "@/lib/csv"
-import { NextRequest } from "next/server"
+import { PaymentFilters } from "@/data/types"
+import { exportFilename, parseExportColumns, toCsv } from "@/lib/csv"
+import { NextRequest, NextResponse } from "next/server"
+
+/** Only fixed words and an allowlisted status reach the filename. */
+function scopeLabel({ status, merchantId, search, from, to }: PaymentFilters) {
+  if (status && status !== "all") return status
+  return merchantId || search?.trim() || from || to ? "filtered" : "all"
+}
 
 /**
  * Exports the payments table as CSV.
  *
- * Honors the active filters and reuses the query builder, but the column set
- * and the scope are fixed. Giving ops control over both is NWP-101.
+ * `columns` picks the columns and their order. `scope` is `filter` (the
+ * default, honoring the active filters) or `all`. Both are checked against an
+ * allowlist, and rows come from the shared query builder, never from a page.
  */
 export function GET(request: NextRequest) {
-  const filters = parseFilters(request.nextUrl.searchParams)
-  const rows = sortPayments(
-    filterPayments(filters),
-    filters.sort,
-    filters.direction,
-  )
+  const params = request.nextUrl.searchParams
 
-  return new Response(toCsv(rows), {
+  const columns = parseExportColumns(params.get("columns"))
+  if (!columns) {
+    return NextResponse.json(
+      { message: "Choose at least one column, using only the listed columns." },
+      { status: 400 },
+    )
+  }
+
+  const scope = params.get("scope") ?? "filter"
+  if (scope !== "filter" && scope !== "all") {
+    return NextResponse.json(
+      { message: "Choose either the current filter or all payments." },
+      { status: 400 },
+    )
+  }
+
+  const { sort, direction, ...active } = parseFilters(params)
+  const filters: PaymentFilters = scope === "all" ? {} : active
+  const rows = sortPayments(filterPayments(filters), sort, direction)
+  const filename = exportFilename(new Date(), scopeLabel(filters))
+
+  return new Response(toCsv(rows, columns), {
     headers: {
       "content-type": "text/csv; charset=utf-8",
-      "content-disposition": `attachment; filename="${exportFilename()}"`,
+      "content-disposition": `attachment; filename="${filename}"`,
     },
   })
 }
