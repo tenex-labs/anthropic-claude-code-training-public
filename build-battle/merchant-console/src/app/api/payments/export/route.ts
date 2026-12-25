@@ -1,25 +1,50 @@
 import { filterPayments, parseFilters, sortPayments } from "@/data/queries"
-import { exportFilename, toCsv } from "@/lib/csv"
-import { NextRequest } from "next/server"
+import {
+  exportFilename,
+  exportLabel,
+  parseExportColumns,
+  parseExportScope,
+  toCsv,
+} from "@/lib/csv"
+import { NextRequest, NextResponse } from "next/server"
 
 /**
  * Exports the payments table as CSV.
  *
- * Honors the active filters and reuses the query builder, but the column set
- * and the scope are fixed. Giving ops control over both is NWP-101.
+ * `columns` picks and orders the columns; `scope=all` ignores the filters.
+ * Rows come from the shared query builder and are never paginated.
  */
 export function GET(request: NextRequest) {
-  const filters = parseFilters(request.nextUrl.searchParams)
+  const params = request.nextUrl.searchParams
+
+  const columns = parseExportColumns(params.get("columns"))
+  if (!columns) {
+    return NextResponse.json(
+      { error: "Choose at least one column, using only the columns on offer." },
+      { status: 400 },
+    )
+  }
+
+  const scope = parseExportScope(params.get("scope"))
+  if (!scope) {
+    return NextResponse.json(
+      { error: "Export either the current filter or all payments." },
+      { status: 400 },
+    )
+  }
+
+  const filters = parseFilters(params)
   const rows = sortPayments(
-    filterPayments(filters),
+    filterPayments(scope === "all" ? {} : filters),
     filters.sort,
     filters.direction,
   )
+  const filename = exportFilename(new Date(), exportLabel(scope, filters))
 
-  return new Response(toCsv(rows), {
+  return new Response(toCsv(rows, columns), {
     headers: {
       "content-type": "text/csv; charset=utf-8",
-      "content-disposition": `attachment; filename="${exportFilename()}"`,
+      "content-disposition": `attachment; filename="${filename}"`,
     },
   })
 }
