@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest"
 import { Payment } from "@/data/types"
-import { EXPORT_COLUMNS, exportFilename, toCsv } from "./csv"
+import {
+  DEFAULT_EXPORT_COLUMNS,
+  EXPORT_COLUMNS,
+  exportFilename,
+  parseExportColumns,
+  toCsv,
+} from "./csv"
 
 /**
  * The export is the file ops hands to a merchant, so a broken cell is a
@@ -76,7 +82,46 @@ describe("toCsv", () => {
   })
 })
 
+describe("parseExportColumns", () => {
+  it("keeps a subset of columns in the requested order", () => {
+    const columns = parseExportColumns("currency,amount,id")
+    expect(columns).toEqual(["currency", "amount", "id"])
+    expect(toCsv([payment], columns!)).toBe(
+      ["currency,amount,id", "USD,$250.00,pay_0001"].join("\n"),
+    )
+  })
+
+  it("leaves only the card last four out by default", () => {
+    const columns = parseExportColumns(null)
+    expect(columns).toEqual(DEFAULT_EXPORT_COLUMNS)
+    expect(columns).toEqual(EXPORT_COLUMNS.filter((c) => c !== "last4"))
+    expect(toCsv([payment], columns!)).not.toContain("4242")
+  })
+
+  it("includes the card last four when it is asked for", () => {
+    expect(parseExportColumns("id,last4")).toEqual(["id", "last4"])
+  })
+
+  it("rejects an empty selection rather than falling back to the defaults", () => {
+    expect(parseExportColumns("")).toBeNull()
+  })
+
+  it("rejects the whole list when any name is unknown", () => {
+    expect(parseExportColumns("id,card_number")).toBeNull()
+  })
+
+  it("writes a repeated column once", () => {
+    expect(parseExportColumns("id,amount,id")).toEqual(["id", "amount"])
+  })
+})
+
 describe("exportFilename", () => {
+  it("puts the scope before the date when one is given", () => {
+    expect(
+      exportFilename(new Date("2026-08-13T10:00:00.000Z"), "disputed"),
+    ).toBe("payments-disputed-2026-08-13.csv")
+  })
+
   it("stamps the UTC date, so two exports on the same day collide by design", () => {
     expect(exportFilename(new Date("2026-03-14T23:00:00.000Z"))).toBe(
       "payments-2026-03-14.csv",
