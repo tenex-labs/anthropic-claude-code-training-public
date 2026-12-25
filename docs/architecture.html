@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Northwind Merchant Console: Architecture</title>
+<style>
+  :root { --bg:#fff; --fg:#1f2430; --muted:#5d6573; --card:#f5f7fa; --line:#d9dee7; --accent:#1d5fd1; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#12151b; --fg:#e6e9ef; --muted:#9aa3b2; --card:#1b1f28; --line:#2d3340; --accent:#7aa7ff; }
+  }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.55 system-ui, "Segoe UI", sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:32px 20px 64px; }
+  h1 { margin:0 0 4px; font-size:28px; }
+  h2 { margin:40px 0 12px; font-size:20px; border-bottom:1px solid var(--line); padding-bottom:6px; }
+  p.sub { margin:0; color:var(--muted); }
+  code, pre { font-family:Consolas, ui-monospace, monospace; font-size:14px; }
+  code { background:var(--card); padding:1px 5px; border-radius:4px; }
+  pre { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:14px; overflow-x:auto; }
+  pre code { background:none; padding:0; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; vertical-align:top; padding:8px 10px; border-bottom:1px solid var(--line); }
+  th { color:var(--muted); font-weight:600; }
+  ol.flow { list-style:none; margin:0; padding:0; counter-reset:step; }
+  ol.flow li { counter-increment:step; background:var(--card); border:1px solid var(--line); border-radius:8px; padding:12px 16px; position:relative; }
+  ol.flow li + li { margin-top:28px; }
+  ol.flow li + li::before { content:"↓"; position:absolute; top:-27px; left:22px; color:var(--accent); font-size:18px; }
+  ol.flow strong::before { content:counter(step) ". "; color:var(--accent); }
+  ol.flow span { display:block; color:var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Northwind Payments: Merchant Console</h1>
+  <p class="sub">Architecture overview of <code>build-battle/merchant-console</code></p>
+
+  <h2>What the app does</h2>
+  <p>An internal tool for support and ops staff at a fictional payments company. All data is generated.</p>
+  <table>
+    <tr><th>Screen</th><th>What you do there</th></tr>
+    <tr><td><code>/overview</code></td><td>Headline numbers and charts, with monitoring and merchants tabs. <code>/</code> redirects here.</td></tr>
+    <tr><td><code>/payments</code></td><td>Search and filter payments, open one (<code>/payments/[id]</code>), export CSV.</td></tr>
+    <tr><td><code>/disputes</code></td><td>Work the dispute queue.</td></tr>
+    <tr><td><code>/payouts</code></td><td>See payouts to merchants.</td></tr>
+  </table>
+  <p>Virtual card issuing (ticket NWP-201) is not built yet.</p>
+
+  <h2>Tech stack</h2>
+  <table>
+    <tr><th>Layer</th><th>Used here</th></tr>
+    <tr><td>Framework</td><td>Next.js 16 (App Router), React 19</td></tr>
+    <tr><td>Language</td><td>TypeScript 6</td></tr>
+    <tr><td>Styling and UI</td><td>Tailwind CSS 4, Radix UI primitives, Tremor-based components, Lucide and Remix icons</td></tr>
+    <tr><td>Charts</td><td>Recharts 3</td></tr>
+    <tr><td>Tests and tooling</td><td>Vitest, ESLint, Prettier. npm with Node 22.13+, 24 or 26+</td></tr>
+    <tr><td>Data</td><td>No database. Seeded in memory at boot; resets on restart.</td></tr>
+  </table>
+
+  <h2>How <code>src</code> is organized</h2>
+<pre><code>src/
+├─ app/                 screens and API routes (folder path = URL)
+│  ├─ overview/         page, tabs, charts, monitoring/, merchants/
+│  ├─ payments/         page.tsx, filter-bar.tsx, [id]/
+│  ├─ disputes/         page.tsx
+│  ├─ payouts/          page.tsx
+│  └─ api/payments/     route.ts (JSON list), export/route.ts (CSV)
+├─ components/          UI building blocks (Button, Table, Select, charts)
+│  └─ ui/               app-specific: navigation, metric cards, status badge
+├─ data/                the "backend"
+│  ├─ types.ts          Payment, Merchant, Refund, Dispute, Payout, filters
+│  ├─ merchants.ts      10 merchants
+│  ├─ generate.ts       deterministic fake data
+│  ├─ store.ts          in-memory store
+│  ├─ queries.ts        parse, filter, sort, paginate payments
+│  └─ metrics.ts, analytics.ts   dashboard numbers
+└─ lib/                 helpers: money.ts, dates.ts, csv.ts (+ tests)</code></pre>
+
+  <p><strong>General shape:</strong> pages are mostly server components that read from <code>data/</code> directly, without calling an API.</p>
+<pre><code>generate.ts → store.ts → queries.ts / metrics.ts / analytics.ts → pages and API routes
+                                   lib/ formats money, dates and CSV at the edge</code></pre>
+
+  <h2>Payments export, end to end</h2>
+  <ol class="flow">
+    <li><strong>Filter bar</strong> <code>app/payments/filter-bar.tsx</code>
+      <span>Search, status and merchant choices are written into the URL, for example <code>/payments?status=disputed</code>.</span></li>
+    <li><strong>Export link</strong> <code>app/payments/page.tsx</code>
+      <span>A plain link to <code>/api/payments/export</code> carrying the same query string. No client-side JavaScript builds the file.</span></li>
+    <li><strong>Route handler</strong> <code>app/api/payments/export/route.ts</code>
+      <span>Runs <code>parseFilters → filterPayments → sortPayments</code>. It skips <code>paginate</code>, so every matching row is exported, not just the 20 on screen.</span></li>
+    <li><strong>Validation and query</strong> <code>data/queries.ts</code>
+      <span>Status, sort and direction are checked against allowed values. Filtering reads <code>store.payments</code>.</span></li>
+    <li><strong>CSV serializer</strong> <code>lib/csv.ts</code>
+      <span><code>toCsv</code> writes a header and one line per payment. It looks up the merchant name, formats the amount with <code>formatMoney</code>, and quotes cells that contain commas, quotes or newlines.</span></li>
+    <li><strong>Download</strong> back in the browser
+      <span>Sent as <code>text/csv</code> with an attachment filename such as <code>payments-2026-12-25.csv</code> (the UTC date).</span></li>
+  </ol>
+
+  <p>Sample output:</p>
+<pre><code>id,created_at,merchant,description,status,method,card_brand,last4,amount,currency
+pay_001494,2026-08-01T16:56:20.000Z,Lumen Coffee Roasters,Wholesale invoice,disputed,card,visa,8840,$130.45,USD</code></pre>
+
+  <h2>What NWP-101 changes</h2>
+  <table>
+    <tr><th>Today</th><th>Ticket wants</th><th>Where to look</th></tr>
+    <tr><td>All 10 columns, always, including card last four</td><td>Choose columns; last four off by default</td><td><code>toCsv</code> already takes a <code>columns</code> argument. The route needs to read and validate it.</td></tr>
+    <tr><td>Current filters only</td><td>Current filter or all payments, with row count shown</td><td>Export route and the payments page (<code>total</code> is already there)</td></tr>
+    <tr><td>Filename has date only</td><td>Scope and date in the name</td><td><code>exportFilename</code> in <code>lib/csv.ts</code></td></tr>
+    <tr><td>A link</td><td>An options dialog; Download disabled with no columns</td><td>New client component; <code>Drawer.tsx</code> is an existing Radix dialog</td></tr>
+  </table>
+
+  <h2>Good to know</h2>
+  <ul>
+    <li>Sorting by amount compares amounts as text in <code>sortPayments</code>, so 900 sorts above 10000. The export uses the same function.</li>
+    <li>The payments page builds its own filter object instead of calling <code>parseFilters</code>, so a change to filter parsing may be needed in both places.</li>
+  </ul>
+</main>
+</body>
+</html>
