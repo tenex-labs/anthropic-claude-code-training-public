@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest"
 import { Payment } from "@/data/types"
-import { EXPORT_COLUMNS, exportFilename, toCsv } from "./csv"
+import {
+  DEFAULT_EXPORT_COLUMNS,
+  EXPORT_COLUMNS,
+  exportFilename,
+  parseExportColumns,
+  toCsv,
+} from "./csv"
 
 /**
  * The export is the file ops hands to a merchant, so a broken cell is a
@@ -76,10 +82,62 @@ describe("toCsv", () => {
   })
 })
 
+describe("column selection", () => {
+  it("exports a subset of columns in the requested order", () => {
+    const selection = parseExportColumns("currency,amount,id")
+    expect(selection).toEqual({ columns: ["currency", "amount", "id"] })
+    if ("error" in selection) throw new Error(selection.error)
+    expect(toCsv([payment], selection.columns)).toBe(
+      ["currency,amount,id", "USD,$250.00,pay_0001"].join("\n"),
+    )
+  })
+
+  it("leaves the card last four out by default, and nothing else", () => {
+    expect(parseExportColumns(null)).toEqual({ columns: DEFAULT_EXPORT_COLUMNS })
+    expect(EXPORT_COLUMNS.filter((c) => !DEFAULT_EXPORT_COLUMNS.includes(c))).toEqual(
+      ["last4"],
+    )
+    const csv = toCsv([payment], DEFAULT_EXPORT_COLUMNS)
+    expect(csv).not.toContain("last4")
+    expect(csv).not.toContain("4242")
+  })
+
+  it("includes the card last four when it is asked for", () => {
+    expect(parseExportColumns("id,last4")).toEqual({ columns: ["id", "last4"] })
+  })
+
+  it("rejects an empty selection rather than producing an empty file", () => {
+    expect(parseExportColumns("")).toEqual({
+      error: "Choose at least one column to export.",
+    })
+  })
+
+  it.each(["id,password", "id,", "ID", " id", "id;drop table"])(
+    "rejects a list with a name that is not a column: %s",
+    (param) => {
+      expect(parseExportColumns(param)).toHaveProperty("error")
+    },
+  )
+
+  it("writes a repeated column once", () => {
+    expect(parseExportColumns("id,amount,id")).toEqual({
+      columns: ["id", "amount"],
+    })
+  })
+})
+
 describe("exportFilename", () => {
   it("stamps the UTC date, so two exports on the same day collide by design", () => {
     expect(exportFilename(new Date("2026-03-14T23:00:00.000Z"))).toBe(
       "payments-2026-03-14.csv",
     )
+  })
+
+  it("puts the scope before the date", () => {
+    const date = new Date("2026-08-13T12:00:00.000Z")
+    expect(exportFilename(date, "disputed")).toBe(
+      "payments-disputed-2026-08-13.csv",
+    )
+    expect(exportFilename(date, "all")).toBe("payments-all-2026-08-13.csv")
   })
 })

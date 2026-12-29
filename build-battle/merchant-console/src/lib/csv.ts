@@ -1,13 +1,12 @@
 import { merchantById } from "@/data/merchants"
-import { Payment } from "@/data/types"
+import { Payment, PaymentStatus } from "@/data/types"
 import { formatMoney } from "./money"
 
 /**
  * CSV export for the payments table.
  *
- * The column set is fixed. Ops has asked for control over it — that is
- * NWP-101 — but today everyone gets every column, including the card
- * last four, whether or not the file is going to a merchant.
+ * Ops picks the columns. The card last four is available but off by default,
+ * because these files are often sent on to a merchant.
  */
 
 export const EXPORT_COLUMNS = [
@@ -24,6 +23,30 @@ export const EXPORT_COLUMNS = [
 ] as const
 
 export type ExportColumn = (typeof EXPORT_COLUMNS)[number]
+
+/** What an export contains unless someone asks for more. */
+export const DEFAULT_EXPORT_COLUMNS: readonly ExportColumn[] =
+  EXPORT_COLUMNS.filter((column) => column !== "last4")
+
+/**
+ * Check a comma-separated column list from the client against the allowlist.
+ * Keeps the requested order and drops repeats. A missing list means the
+ * defaults; an empty one is an error, never an empty file.
+ */
+export function parseExportColumns(
+  param: string | null,
+): { columns: readonly ExportColumn[] } | { error: string } {
+  if (param === null) return { columns: DEFAULT_EXPORT_COLUMNS }
+  if (param === "") return { error: "Choose at least one column to export." }
+
+  const columns = new Set<ExportColumn>()
+  for (const name of param.split(",")) {
+    const column = EXPORT_COLUMNS.find((allowed) => allowed === name)
+    if (!column) return { error: "The export includes an unknown column." }
+    columns.add(column)
+  }
+  return { columns: [...columns] }
+}
 
 function escapeCell(value: string): string {
   if (/[",\n]/.test(value)) return `"${value.replace(/"/g, '""')}"`
@@ -66,6 +89,11 @@ export function toCsv(
   return [header, ...rows].join("\n")
 }
 
-export function exportFilename(date = new Date()): string {
-  return `payments-${date.toISOString().slice(0, 10)}.csv`
+/** `label` is chosen by the server. Never pass client text through. */
+export function exportFilename(
+  date = new Date(),
+  label?: PaymentStatus | "all" | "filtered",
+): string {
+  const day = date.toISOString().slice(0, 10)
+  return label ? `payments-${label}-${day}.csv` : `payments-${day}.csv`
 }
