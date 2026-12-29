@@ -55,6 +55,9 @@ export default async function PaymentsPage({
 
   return (
     <section aria-label="Payments">
+      <h1 className="px-4 pt-4 text-lg font-semibold text-gray-900 sm:px-6 sm:pt-6 sm:text-xl dark:text-gray-50">
+        Payments
+      </h1>
       <div className="flex flex-col justify-between gap-2 px-4 py-6 sm:flex-row sm:items-center sm:p-6">
         <PaymentsFilterBar
           statuses={STATUSES}

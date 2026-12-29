@@ -3,12 +3,18 @@
 import { BarChart } from "@/components/BarChart"
 import { ComboChart } from "@/components/ComboChart"
 import { ConditionalBarChart } from "@/components/ConditionalBarChart"
+import { Currency } from "@/data/types"
+import { formatMoney } from "@/lib/money"
 import { formatters } from "@/lib/utils"
 
-const money = (value: number) =>
-  formatters.currency({ number: value, maxFractionDigits: 0 })
+type MoneyChartProps = {
+  /** Amounts in minor units. */
+  data: Record<string, any>[]
+  currency: Currency
+}
 
-export function VolumeByWeek({ data }: { data: Record<string, any>[] }) {
+export function VolumeByWeek({ data, currency }: MoneyChartProps) {
+  const money = (value: number) => formatMoney(value, currency)
   return (
     <>
       <BarChart
@@ -16,7 +22,7 @@ export function VolumeByWeek({ data }: { data: Record<string, any>[] }) {
         index="date"
         categories={["This period", "Previous period"]}
         colors={["blue", "lightGray"]}
-        yAxisWidth={64}
+        yAxisWidth={84}
         yAxisLabel="Captured volume"
         barCategoryGap="20%"
         valueFormatter={money}
@@ -36,7 +42,8 @@ export function VolumeByWeek({ data }: { data: Record<string, any>[] }) {
   )
 }
 
-export function CountAndVolume({ data }: { data: Record<string, any>[] }) {
+export function CountAndVolume({ data, currency }: MoneyChartProps) {
+  const money = (value: number) => formatMoney(value, currency)
   return (
     <>
       <ComboChart
@@ -64,6 +71,7 @@ export function CountAndVolume({ data }: { data: Record<string, any>[] }) {
           categories: ["Captured volume"],
           colors: ["lightGray"],
           showYAxis: false,
+          valueFormatter: money,
         }}
         className="mt-4 h-60 md:hidden"
       />

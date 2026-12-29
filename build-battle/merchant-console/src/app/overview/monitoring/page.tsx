@@ -1,9 +1,11 @@
+import { CurrencyTabs } from "@/components/ui/overview/CurrencyTabs"
 import {
   authorizationByWeek,
   countAndVolumeByWeek,
   disputeRateByWeek,
   volumeByWeek,
 } from "@/data/analytics"
+import { parseCurrency } from "@/lib/money"
 import {
   AuthorizationMix,
   CountAndVolume,
@@ -12,29 +14,37 @@ import {
 } from "./charts"
 import { PeriodControls } from "./period-controls"
 
-export default function MonitoringPage() {
-  const volume = volumeByWeek(12)
-  const counts = countAndVolumeByWeek(12)
+export default async function MonitoringPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>
+}) {
+  const currency = parseCurrency((await searchParams).currency)
+  const volume = volumeByWeek(currency, 12)
+  const counts = countAndVolumeByWeek(currency, 12)
   const authorization = authorizationByWeek(12)
   const disputes = disputeRateByWeek(12)
 
   return (
     <section aria-label="Payment monitoring">
       <PeriodControls />
+      <div className="px-6 pb-6">
+        <CurrencyTabs path="/overview/monitoring" current={currency} />
+      </div>
 
       <dl className="grid grid-cols-1 gap-x-14 gap-y-10 border-t border-gray-200 p-6 md:grid-cols-2 dark:border-gray-800">
         <Panel
-          title="Captured volume"
+          title={`Captured volume (${currency})`}
           description="Weekly captured volume against the same span in the previous period"
         >
-          <VolumeByWeek data={volume} />
+          <VolumeByWeek data={volume} currency={currency} />
         </Panel>
 
         <Panel
-          title="Payments to volume"
+          title={`Payments to volume (${currency})`}
           description="How payment count tracks against the money actually captured"
         >
-          <CountAndVolume data={counts} />
+          <CountAndVolume data={counts} currency={currency} />
         </Panel>
 
         <Panel

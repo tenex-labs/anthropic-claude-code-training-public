@@ -3,6 +3,7 @@ import {
   formatMoney,
   formatMoneyCompact,
   parseAmountToMinorUnits,
+  parseCurrency,
   sumMinorUnits,
 } from "./money"
 
@@ -78,5 +79,14 @@ describe("parseAmountToMinorUnits", () => {
     expect(parseAmountToMinorUnits("-250")).toBeNull()
     expect(parseAmountToMinorUnits("twelve")).toBeNull()
     expect(parseAmountToMinorUnits("")).toBeNull()
+  })
+})
+
+describe("parseCurrency", () => {
+  it("accepts supported currencies and falls back to USD", () => {
+    expect(parseCurrency("EUR")).toBe("EUR")
+    expect(parseCurrency("JPY")).toBe("USD")
+    expect(parseCurrency(["EUR", "GBP"])).toBe("USD")
+    expect(parseCurrency(undefined)).toBe("USD")
   })
 })

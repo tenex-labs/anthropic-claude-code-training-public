@@ -52,6 +52,7 @@ export function PaymentsFilterBar({
         <Input
           type="search"
           name="search"
+          aria-label="Search payments table"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
           placeholder="Search payments..."
@@ -63,7 +64,10 @@ export function PaymentsFilterBar({
         value={current.status || "all"}
         onValueChange={(status) => apply({ status })}
       >
-        <SelectTrigger className="w-full py-1.5 sm:w-40">
+        <SelectTrigger
+          aria-label="Filter by status"
+          className="w-full py-1.5 sm:w-40"
+        >
           <SelectValue placeholder="Status" />
         </SelectTrigger>
         <SelectContent align="end">
@@ -81,7 +85,10 @@ export function PaymentsFilterBar({
           apply({ merchantId: merchantId === "all" ? "" : merchantId })
         }
       >
-        <SelectTrigger className="w-full py-1.5 sm:w-52">
+        <SelectTrigger
+          aria-label="Filter by merchant"
+          className="w-full py-1.5 sm:w-52"
+        >
           <SelectValue placeholder="All merchants" />
         </SelectTrigger>
         <SelectContent align="end">

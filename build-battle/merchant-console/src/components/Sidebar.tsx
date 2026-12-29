@@ -152,6 +152,7 @@ const Sidebar = React.forwardRef<HTMLDivElement, React.ComponentProps<"div">>(
                   className="p-2! text-gray-700 hover:text-gray-900 dark:text-gray-300 dark:hover:text-gray-50"
                 >
                   <RiCloseLine className="size-5 shrink-0" aria-hidden="true" />
+                  <span className="sr-only">Close sidebar</span>
                 </Button>
               </DrawerClose>
               {children}

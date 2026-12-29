@@ -1,11 +1,13 @@
-import { lastUtcDays } from "@/lib/dates"
+import { lastUtcDays, utcDayKey } from "@/lib/dates"
+import { CURRENCIES, sumMinorUnits } from "@/lib/money"
 import { GENERATED_AT } from "./generate"
 import { store } from "./store"
+import { Currency } from "./types"
 
 /**
- * Dashboard metrics. Everything here is reported in USD minor units for the
- * headline figures, because the overview is an internal ops screen rather
- * than a merchant statement.
+ * Dashboard metrics. Amounts are integer minor units and are never summed
+ * across currencies: there are no exchange rates here, so each currency is
+ * reported on its own.
  */
 
 export interface DailyVolume {
@@ -14,45 +16,33 @@ export interface DailyVolume {
   refunded: number
 }
 
-export function dailyVolume(days = 30): DailyVolume[] {
+export function dailyVolume(currency: Currency, days = 30): DailyVolume[] {
   const keys = lastUtcDays(days, GENERATED_AT)
   const buckets = new Map<string, DailyVolume>(
     keys.map((date) => [date, { date, captured: 0, refunded: 0 }]),
   )
 
   for (const payment of store.payments) {
-    // Bucket by calendar date.
-    const key = new Date(payment.createdAt).toLocaleDateString("en-CA")
-    const bucket = buckets.get(key)
+    if (payment.currency !== currency) continue
+    const bucket = buckets.get(utcDayKey(payment.createdAt))
     if (!bucket) continue
 
     if (payment.status === "captured") {
-      // Accumulate in major units for readability; round when reporting.
-      bucket.captured += payment.amount / 100
+      bucket.captured += payment.amount
     }
     if (payment.status === "refunded") {
-      bucket.refunded += payment.amount / 100
+      bucket.refunded += payment.amount
     }
   }
 
-  return keys.map((date) => {
-    const bucket = buckets.get(date)!
-    return {
-      date,
-      captured: Math.round(bucket.captured * 100),
-      refunded: Math.round(bucket.refunded * 100),
-    }
-  })
+  return keys.map((date) => buckets.get(date)!)
 }
 
 export function headlineMetrics() {
-  const captured = store.payments.filter((p) => p.status === "captured")
-  const refunded = store.payments.filter((p) => p.status === "refunded")
-
   // Gross volume is everything that moved through the platform.
-  const grossVolume =
-    captured.reduce((sum, p) => sum + p.amount, 0) +
-    refunded.reduce((sum, p) => sum + p.amount, 0)
+  const moved = store.payments.filter(
+    (p) => p.status === "captured" || p.status === "refunded",
+  )
 
   const authorized = store.payments.filter(
     (p) => p.status !== "failed",
@@ -65,11 +55,19 @@ export function headlineMetrics() {
     (d) => d.status === "needs_response" || d.status === "under_review",
   )
 
+  const totalByCurrency = (rows: { amount: number; currency: Currency }[]) =>
+    CURRENCIES.map((currency) => ({
+      currency,
+      amount: sumMinorUnits(
+        rows.filter((r) => r.currency === currency).map((r) => r.amount),
+      ),
+    }))
+
   return {
-    grossVolume,
+    grossVolume: totalByCurrency(moved),
     authRate,
     paymentCount: store.payments.length,
     openDisputes: openDisputes.length,
-    disputedAmount: openDisputes.reduce((sum, d) => sum + d.amount, 0),
+    disputedAmount: totalByCurrency(openDisputes),
   }
 }

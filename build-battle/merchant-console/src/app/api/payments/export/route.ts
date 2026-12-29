@@ -1,6 +1,11 @@
-import { filterPayments, parseFilters, sortPayments } from "@/data/queries"
+import {
+  filterError,
+  filterPayments,
+  parseFilters,
+  sortPayments,
+} from "@/data/queries"
 import { exportFilename, toCsv } from "@/lib/csv"
-import { NextRequest } from "next/server"
+import { NextRequest, NextResponse } from "next/server"
 
 /**
  * Exports the payments table as CSV.
@@ -9,6 +14,9 @@ import { NextRequest } from "next/server"
  * and the scope are fixed. Giving ops control over both is NWP-101.
  */
 export function GET(request: NextRequest) {
+  const error = filterError(request.nextUrl.searchParams)
+  if (error) return NextResponse.json({ error }, { status: 400 })
+
   const filters = parseFilters(request.nextUrl.searchParams)
   const rows = sortPayments(
     filterPayments(filters),

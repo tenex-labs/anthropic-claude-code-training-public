@@ -1,20 +1,26 @@
+import { CurrencyTabs } from "@/components/ui/overview/CurrencyTabs"
 import { StatusBadge } from "@/components/ui/payments/StatusBadge"
 import { merchantById } from "@/data/merchants"
 import { dailyVolume, headlineMetrics } from "@/data/metrics"
 import { store } from "@/data/store"
 import { formatDate } from "@/lib/dates"
-import { formatMoney, formatMoneyCompact } from "@/lib/money"
+import { formatMoney, formatMoneyCompact, parseCurrency } from "@/lib/money"
 import Link from "next/link"
 import { VolumeChart } from "./volume-chart"
 
-export default function OverviewPage() {
+export default async function OverviewPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>
+}) {
+  const currency = parseCurrency((await searchParams).currency)
   const metrics = headlineMetrics()
-  const volume = dailyVolume(30)
+  const volume = dailyVolume(currency, 30)
 
   const chartData = volume.map((day) => ({
     date: day.date.slice(5),
-    Captured: day.captured / 100,
-    Refunded: day.refunded / 100,
+    Captured: day.captured,
+    Refunded: day.refunded,
   }))
 
   const recent = [...store.payments]
@@ -26,7 +32,9 @@ export default function OverviewPage() {
       <dl className="grid grid-cols-1 gap-6 sm:grid-cols-3">
         <Stat
           label="Gross volume"
-          value={formatMoneyCompact(metrics.grossVolume, "USD")}
+          value={metrics.grossVolume
+            .map((v) => formatMoneyCompact(v.amount, v.currency))
+            .join(" · ")}
           sub="Last 120 days"
         />
         <Stat
@@ -37,7 +45,9 @@ export default function OverviewPage() {
         <Stat
           label="Open disputes"
           value={String(metrics.openDisputes)}
-          sub={`${formatMoney(metrics.disputedAmount, "USD")} at risk`}
+          sub={`${metrics.disputedAmount
+            .map((v) => formatMoney(v.amount, v.currency))
+            .join(" · ")} at risk`}
         />
       </dl>
 
@@ -46,9 +56,12 @@ export default function OverviewPage() {
           Daily volume
         </h2>
         <p className="mt-0.5 text-sm/6 text-gray-500">
-          Captured against refunded over the last 30 days.
+          Captured against refunded over the last 30 days, in {currency}.
         </p>
-        <VolumeChart data={chartData} />
+        <div className="mt-3">
+          <CurrencyTabs path="/overview" current={currency} />
+        </div>
+        <VolumeChart data={chartData} currency={currency} />
       </div>
 
       <div className="mt-10">

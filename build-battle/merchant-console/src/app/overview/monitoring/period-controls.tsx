@@ -14,7 +14,7 @@ export function PeriodControls() {
   return (
     <div className="flex flex-col items-center justify-between gap-2 p-6 sm:flex-row">
       <Select defaultValue="12-weeks">
-        <SelectTrigger className="py-1.5 sm:w-44">
+        <SelectTrigger aria-label="Period" className="py-1.5 sm:w-44">
           <SelectValue placeholder="Period" />
         </SelectTrigger>
         <SelectContent align="end">

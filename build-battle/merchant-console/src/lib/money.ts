@@ -11,6 +11,13 @@ const SYMBOLS: Record<Currency, string> = {
   GBP: "£",
 }
 
+export const CURRENCIES = Object.keys(SYMBOLS) as Currency[]
+
+/** Allowlist a currency that arrived from the client. Falls back to USD. */
+export function parseCurrency(value: unknown): Currency {
+  return CURRENCIES.find((currency) => currency === value) ?? "USD"
+}
+
 /** Render minor units for display. The only place a decimal point appears. */
 export function formatMoney(minorUnits: number, currency: Currency): string {
   const negative = minorUnits < 0

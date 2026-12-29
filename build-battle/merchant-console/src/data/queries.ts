@@ -35,6 +35,36 @@ export function parseFilters(params: URLSearchParams): PaymentFilters {
   }
 }
 
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}(\.\d{3})?Z)?$/
+
+function isUtcDate(value: string): boolean {
+  if (!ISO_DATE.test(value)) return false
+  const date = new Date(value)
+  // The round trip rejects days that do not exist, such as 2026-02-30.
+  return (
+    !Number.isNaN(date.getTime()) &&
+    date.toISOString().slice(0, 10) === value.slice(0, 10)
+  )
+}
+
+/**
+ * Why these params cannot be used, or null if they can. Route handlers reject
+ * rather than ignore: dropping a mistyped merchant would widen an export to
+ * every merchant.
+ */
+export function filterError(params: URLSearchParams): string | null {
+  const merchantId = params.get("merchantId")
+  if (merchantId && !merchantById(merchantId)) return "Unknown merchant."
+
+  for (const name of ["from", "to"]) {
+    const value = params.get(name)
+    if (value && !isUtcDate(value)) {
+      return `"${name}" must be a UTC date, such as 2026-08-13.`
+    }
+  }
+  return null
+}
+
 /**
  * The one payment query builder. Every list, export, and metric goes through
  * it. A second implementation is a defect, not a shortcut.
@@ -77,8 +107,7 @@ export function sortPayments(
   const factor = direction === "asc" ? 1 : -1
   return [...payments].sort((a, b) => {
     if (sort === "amount") {
-      // Sort by the formatted amount so the order matches what the table shows.
-      return String(a.amount).localeCompare(String(b.amount)) * factor
+      return (a.amount - b.amount) * factor
     }
     return a.createdAt.localeCompare(b.createdAt) * factor
   })
